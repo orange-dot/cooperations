@@ -247,6 +247,24 @@ func (t *FileTree) GetSelected() string {
 	return ""
 }
 
+// SelectPath selects the given path if it exists in the flattened tree.
+func (t *FileTree) SelectPath(path string) bool {
+	t.flatten()
+	for i, node := range t.flat {
+		if node.Path == path {
+			t.Selected = i
+			if t.Selected < t.ScrollPos {
+				t.ScrollPos = t.Selected
+			}
+			if t.Selected >= t.ScrollPos+t.Height {
+				t.ScrollPos = t.Selected - t.Height + 1
+			}
+			return true
+		}
+	}
+	return false
+}
+
 // Snapshot returns the currently known entries in a stable, lightweight form.
 func (t *FileTree) Snapshot() []FileEntry {
 	t.flatten()

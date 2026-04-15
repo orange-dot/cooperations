@@ -207,6 +207,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.SessionID = msg.Session.ID
 			m.SessionName = msg.Session.Name
 			m.CurrentTask = msg.Session.Task
+			m.TaskDescription = msg.Session.Task
 			m.ShowToast(fmt.Sprintf("Session loaded (%s)", msg.Session.ID), widgets.ToastLevelSuccess)
 			m.AddLogEntry(widgets.LogInfo, "session", fmt.Sprintf("Loaded %s", msg.Session.ID))
 		}
@@ -267,6 +268,8 @@ func (m *Model) handleKeyPress(msg tea.KeyMsg) tea.Cmd {
 		return m.handleFocusKeys(msg)
 	case ViewModeZen:
 		return m.handleZenKeys(msg)
+	case ViewModeCompletion, ViewModeError:
+		return m.handleResultKeys(msg)
 	}
 
 	// Global keys
@@ -764,11 +767,38 @@ func (m *Model) handleHelpKeys(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+func (m *Model) handleResultKeys(msg tea.KeyMsg) tea.Cmd {
+	switch {
+	case key.Matches(msg, m.Keys.Help):
+		m.ToggleHelp()
+	case key.Matches(msg, m.Keys.Quit):
+		return tea.Quit
+	case key.Matches(msg, m.Keys.Cancel):
+		m.SetViewMode(ViewModeDashboard)
+	case key.Matches(msg, m.Keys.Up), key.Matches(msg, m.Keys.Left):
+		if m.Result != nil {
+			m.Result.PrevAction()
+		}
+	case key.Matches(msg, m.Keys.Down), key.Matches(msg, m.Keys.Right), key.Matches(msg, m.Keys.Tab):
+		if m.Result != nil {
+			m.Result.NextAction()
+		}
+	case key.Matches(msg, m.Keys.Confirm), key.Matches(msg, m.Keys.Open):
+		return m.executeResultAction()
+	}
+
+	return nil
+}
+
 // handleFocusKeys handles keys in focus view.
 func (m *Model) handleFocusKeys(msg tea.KeyMsg) tea.Cmd {
 	switch {
-	case key.Matches(msg, m.Keys.Cancel):
-		m.ViewMode = ViewModeDashboard
+	case key.Matches(msg, m.Keys.Cancel), key.Matches(msg, m.Keys.FocusMode):
+		if m.PreviousMode == ViewModeCompletion || m.PreviousMode == ViewModeError {
+			m.ViewMode = m.PreviousMode
+		} else {
+			m.ViewMode = ViewModeDashboard
+		}
 
 	case key.Matches(msg, m.Keys.ToggleCenter):
 		if m.Focus != nil {
@@ -794,7 +824,11 @@ func (m *Model) handleFocusKeys(msg tea.KeyMsg) tea.Cmd {
 		return tea.Quit
 
 	case key.Matches(msg, m.Keys.Quit):
-		m.ViewMode = ViewModeDashboard
+		if m.PreviousMode == ViewModeCompletion || m.PreviousMode == ViewModeError {
+			m.ViewMode = m.PreviousMode
+		} else {
+			m.ViewMode = ViewModeDashboard
+		}
 	}
 
 	return nil
@@ -1127,12 +1161,16 @@ func extractTaskFromProgress(message string) string {
 func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 	if progress, ok := event.(stream.ProgressUpdate); ok {
 		if task := extractTaskFromProgress(progress.Message); task != "" {
-			m.CurrentTask = task
+			m.TaskDescription = task
 		}
 	}
 
-	if m.CurrentTask != "" {
-		m.ensureSession(m.CurrentTask)
+	sessionTask := m.TaskDescription
+	if sessionTask == "" {
+		sessionTask = m.CurrentTask
+	}
+	if sessionTask != "" {
+		m.ensureSession(sessionTask)
 	}
 	m.recordStreamEvent(event)
 
@@ -1142,6 +1180,11 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		m.SetWorkflowState(WorkflowRunning)
 		if e.AgentRole != "" && e.AgentRole != m.CurrentAgent {
 			m.SetCurrentAgent(e.AgentRole, "Generating response...")
+		}
+		if e.AgentRole != "" {
+			m.CurrentPhase = "Streaming"
+			m.LastWorkflowEvent = fmt.Sprintf("%s is streaming output", e.AgentRole)
+			m.SyncLiveContext()
 		}
 		if e.IsFinal {
 			if m.Dashboard != nil {
@@ -1159,6 +1202,14 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		m.UpdateProgress(e.Percent, e.Message)
 		m.SetWorkflowState(WorkflowRunning)
 		m.updateWorkflowFromProgress(e)
+		if strings.TrimSpace(e.Stage) != "" {
+			m.CurrentPhase = titleCase(strings.TrimSpace(e.Stage))
+		}
+		if strings.TrimSpace(e.Message) != "" {
+			m.CurrentAction = e.Message
+			m.LastWorkflowEvent = e.Message
+		}
+		m.SyncLiveContext()
 
 	case stream.HandoffEvent:
 		if m.Dashboard != nil {
@@ -1173,11 +1224,21 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		}
 		m.updateWorkflowFromHandoff(e)
 		m.AddLogEntry(widgets.LogInfo, e.From, fmt.Sprintf("Handoff to %s: %s", e.To, e.Reason))
+		m.CurrentPhase = "Handoff"
+		if e.To != "" {
+			m.CurrentAction = fmt.Sprintf("Handing off to %s", e.To)
+		}
+		if e.Reason != "" {
+			m.LastWorkflowEvent = e.Reason
+		}
+		m.SyncLiveContext()
 
 	case stream.CodeUpdate:
 		m.SetCodeContent(e.Content, e.Language, e.Path)
 		if e.Path != "" {
 			m.AddFile(e.Path, widgets.FileStatusModified)
+			m.LastWorkflowEvent = "Updated code preview for " + e.Path
+			m.SyncLiveContext()
 		}
 
 	case stream.FileDiff:
@@ -1215,6 +1276,8 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		}
 		if e.Path != "" {
 			m.AddLogEntry(widgets.LogInfo, "filesystem", fmt.Sprintf("%s %s", e.Action, e.Path))
+			m.LastWorkflowEvent = fmt.Sprintf("%s %s", e.Action, e.Path)
+			m.SyncLiveContext()
 		}
 
 	case stream.AgentLogEntry:
@@ -1228,6 +1291,10 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 			level = widgets.LogError
 		}
 		m.AddLogEntry(level, e.AgentRole, e.Message)
+		if strings.TrimSpace(e.Message) != "" {
+			m.LastWorkflowEvent = e.Message
+			m.SyncLiveContext()
+		}
 
 	case stream.MetricsSnapshot:
 		m.UpdateMetricsSnapshot(e)
@@ -1239,6 +1306,10 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		if m.Focus != nil && e.AgentRole != "" {
 			m.Focus.SetActiveAgent(e.AgentRole)
 		}
+		m.CurrentPhase = "Thinking"
+		m.CurrentAction = fmt.Sprintf("%s: %s", e.AgentRole, e.Stage)
+		m.LastWorkflowEvent = m.CurrentAction
+		m.SyncLiveContext()
 
 	case stream.ToastNotification:
 		level := widgets.ToastLevelInfo
@@ -1274,8 +1345,19 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 		if e.Paused {
 			m.SetWorkflowState(WorkflowPaused)
 		}
+		if e.TaskID != "" {
+			m.CurrentTaskID = e.TaskID
+		}
+		if e.Phase != "" {
+			m.CurrentPhase = titleCase(strings.ReplaceAll(string(e.Phase), "_", " "))
+		}
+		if e.Role != "" {
+			m.CurrentAgent = e.Role
+		}
 		// Log the hook event
 		m.AddLogEntry(widgets.LogDebug, "hook", fmt.Sprintf("%s: %s", e.Phase, e.Role))
+		m.LastWorkflowEvent = fmt.Sprintf("%s: %s", e.Phase, e.Role)
+		m.SyncLiveContext()
 
 	case stream.RVREvent:
 		// RVR processing event
@@ -1304,21 +1386,11 @@ func (m *Model) handleStreamEvent(event interface{}) tea.Cmd {
 
 	case string:
 		if e == "done" {
-			m.SetWorkflowState(WorkflowComplete)
-			if m.SessionManager != nil {
-				m.SessionManager.SetStatus("complete")
-			}
-			m.ShowToast("Workflow completed", widgets.ToastLevelSuccess)
+			m.finalizeWorkflowResult(true, nil)
 		}
 
 	case error:
-		m.LastError = e
-		m.SetWorkflowState(WorkflowError)
-		if m.SessionManager != nil {
-			m.SessionManager.SetStatus("error")
-		}
-		m.ShowToast(fmt.Sprintf("Error: %v", e), widgets.ToastLevelError)
-		m.AddLogEntry(widgets.LogError, "", e.Error())
+		m.finalizeWorkflowResult(false, e)
 	}
 
 	return nil
@@ -1339,6 +1411,10 @@ func (m Model) View() string {
 		content = m.Focus.View()
 	case ViewModeZen:
 		content = m.Zen.View()
+	case ViewModeCompletion, ViewModeError:
+		if m.Result != nil {
+			content = m.Result.View()
+		}
 	default:
 		content = m.Dashboard.View()
 	}
