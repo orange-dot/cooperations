@@ -374,7 +374,6 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 						continue
 					}
 
-					oldContent, existed := readFileIfExists(cleanPath)
 					path, err := o.store.SaveGeneratedCode(task.ID, cleanPath, content)
 					if err != nil {
 						logging.Error("failed to save code artifact", err, "task_id", task.ID)
@@ -383,6 +382,12 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 						o.emitCode(cleanPath, content, detectLanguage(cleanPath))
 					}
 
+					if !sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						logging.Info("skipped workspace write due to sandbox", "task_id", task.ID, "path", cleanPath, "sandbox", handoffCtx.Sandbox)
+						continue
+					}
+
+					oldContent, existed := readFileIfExists(cleanPath)
 					if err := writeWorkspaceFile(cleanPath, content); err != nil {
 						logging.Error("failed to write task output", err, "task_id", task.ID, "path", cleanPath)
 					} else {
@@ -407,6 +412,11 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 				}
 
 				if targetPath := extractTargetPath(task.Description); targetPath != "" {
+					if !sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						logging.Info("skipped workspace write due to sandbox", "task_id", task.ID, "path", targetPath, "sandbox", handoffCtx.Sandbox)
+						continue
+					}
+
 					oldContent, existed := readFileIfExists(targetPath)
 					if err := writeWorkspaceFile(targetPath, artifacts.Code); err != nil {
 						logging.Error("failed to write task output", err, "task_id", task.ID, "path", targetPath)
@@ -830,4 +840,13 @@ func writeWorkspaceFile(relPath string, content string) error {
 	}
 
 	return nil
+}
+
+func sandboxAllowsWorkspaceWrite(sandbox string) bool {
+	switch types.SandboxMode(strings.TrimSpace(sandbox)) {
+	case types.SandboxWorkspaceWrite, types.SandboxDangerFullAccess:
+		return true
+	default:
+		return false
+	}
 }

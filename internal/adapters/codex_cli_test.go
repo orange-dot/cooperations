@@ -27,7 +27,6 @@ func TestCodexCLI_BuildCommandArgsIncludesModelEffortAndSandbox(t *testing.T) {
 		"-m gpt-5.3-codex",
 		`-c model_reasoning_effort="medium"`,
 		"--sandbox workspace-write",
-		"--ask-for-approval never",
 		"-C /repo",
 		"implement the feature",
 	} {
@@ -42,5 +41,21 @@ func TestCodexCLI_BuildCommandArgsRequiresSandbox(t *testing.T) {
 
 	if _, err := cli.buildCommandArgs("implement the feature", types.ExecutionOptions{}); err == nil {
 		t.Fatal("expected error for missing sandbox")
+	}
+}
+
+func TestCodexCLI_BuildCommandArgsKeepsDangerFullAccessSandbox(t *testing.T) {
+	cli := &CodexCLI{workDir: "/repo"}
+
+	args, err := cli.buildCommandArgs("list files", types.ExecutionOptions{
+		Sandbox: types.SandboxDangerFullAccess,
+	})
+	if err != nil {
+		t.Fatalf("buildCommandArgs() error = %v", err)
+	}
+
+	got := strings.Join(args, " ")
+	if !strings.Contains(got, "--sandbox danger-full-access") {
+		t.Fatalf("command %q does not contain danger-full-access sandbox mapping", got)
 	}
 }

@@ -183,7 +183,6 @@ func (c *CodexCLI) buildCommandArgs(prompt string, opts types.ExecutionOptions) 
 	args = append(args,
 		"--json",
 		"--sandbox", sandbox,
-		"--ask-for-approval", "never",
 		"-C", c.workDir,
 		prompt,
 	)
