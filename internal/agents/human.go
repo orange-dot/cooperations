@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"cooperations/internal/gui/stream"
+	"cooperations/internal/tui/stream"
 	"cooperations/internal/types"
 )
 
@@ -55,7 +55,7 @@ func (a *HumanAgent) Execute(ctx context.Context, handoff types.Handoff) (types.
 
 func (a *HumanAgent) processDecision(decision stream.HumanDecision, handoff types.Handoff) (types.AgentResponse, error) {
 	switch decision.Action {
-	case stream.DecisionActionApprove:
+	case stream.DecisionApprove:
 		// Workflow complete
 		return types.AgentResponse{
 			Content:   "Human approved the code",
@@ -63,7 +63,7 @@ func (a *HumanAgent) processDecision(decision stream.HumanDecision, handoff type
 			NextRole:  nil,
 		}, nil
 
-	case stream.DecisionActionReject:
+	case stream.DecisionReject:
 		// Route back to implementer with feedback
 		implementer := types.RoleImplementer
 		return types.AgentResponse{
@@ -72,7 +72,7 @@ func (a *HumanAgent) processDecision(decision stream.HumanDecision, handoff type
 			NextRole:  &implementer,
 		}, nil
 
-	case stream.DecisionActionEdit:
+	case stream.DecisionEdit:
 		// Human edited code directly, workflow complete
 		return types.AgentResponse{
 			Content:   "Human edited the code",

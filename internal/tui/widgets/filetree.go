@@ -43,6 +43,13 @@ type FileTree struct {
 	flat      []*FileNode // Flattened visible nodes
 }
 
+// FileEntry is a lightweight snapshot of a tree entry.
+type FileEntry struct {
+	Path   string
+	Status FileStatus
+	IsDir  bool
+}
+
 // NewFileTree creates a new file tree widget.
 func NewFileTree(width, height int) FileTree {
 	return FileTree{
@@ -238,6 +245,20 @@ func (t *FileTree) GetSelected() string {
 		return t.flat[t.Selected].Path
 	}
 	return ""
+}
+
+// Snapshot returns the currently known entries in a stable, lightweight form.
+func (t *FileTree) Snapshot() []FileEntry {
+	t.flatten()
+	entries := make([]FileEntry, 0, len(t.flat))
+	for _, node := range t.flat {
+		entries = append(entries, FileEntry{
+			Path:   node.Path,
+			Status: node.Status,
+			IsDir:  node.IsDir,
+		})
+	}
+	return entries
 }
 
 // fileIcon returns the icon for a file type.

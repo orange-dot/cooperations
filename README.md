@@ -1,83 +1,111 @@
 # Cooperations
 
-Local-first AI mob programming orchestration for software development. The system coordinates multiple models in specialized roles (architect, implementer, reviewer, navigator) using a CLI and a futuristic GPU-accelerated GUI.
+Local-first research toolkit for orchestrating specialized AI agents in software workflows.
+
+Cooperations explores a role-based workflow built around explicit handoffs between `architect`, `implementer`, `reviewer`, and `navigator` agents. The current project favors inspectable local execution over opaque automation: tasks, handoffs, generated artifacts, and workflow history are stored on disk, and the runtime is intentionally split between implemented behavior and experimental research directions.
 
 ## Status
 
-- CLI: usable for local workflows
-- GUI: functional 3-panel layout with real-time workflow visualization
+See [docs/STATUS.md](docs/STATUS.md) for the source-of-truth status matrix. In short:
+
+- Implemented core: CLI orchestration, heuristic routing, local task/handoff storage, Claude CLI and Codex CLI adapters
+- Secondary interfaces: Bubble Tea TUI and an opt-in Gio GUI build
+- Experimental/reference: RVR, meta-cognitive reasoning notes, benchmark and planning documents
 
 ## Quick Start
 
 Requirements:
-- Go 1.23+
-- API keys: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
+
+- Go 1.24+
+- Installed `claude` CLI for Claude-backed roles
+- Installed `codex` CLI for Codex-backed roles
+- Optional local overrides from `.env.example`
+
+Authentication for model providers is handled by the respective CLI tools, not by this repository.
 
 Build:
+
 ```bash
-cp .env.example .env   # Add your API keys
+cp .env.example .env
 go build -o coop ./cmd/coop
 ```
 
-Run CLI:
+Inspect routing without running any model tooling:
+
 ```bash
-./coop run "implement a REST API for users"
-./coop status
+./coop run --dry-run "implement a health check endpoint"
 ./coop history
 ```
 
-Run GUI:
+Run the CLI workflow:
+
 ```bash
-./coop gui "implement a REST API"       # Real mode (requires API keys)
-./coop gui --demo "test the interface"  # Demo mode (stub progress)
+./coop run "implement a health check endpoint"
+./coop status
 ```
 
-## Examples
+Optional interfaces:
 
-The repository includes two example sets:
-- `examples/` (baseline implementations)
-- `examples2/` (GPT-5.2 implementations)
-
-Run:
-```
-go run ./examples
-go run ./examples2
+```bash
+./coop tui "implement a health check endpoint"
+go build -tags gio -o coop ./cmd/coop
+./coop gui --demo "review the workflow"
 ```
 
-## GUI
+## What Works Now
 
-The GUI provides a futuristic 3-panel interface built with [Gio](https://gioui.org):
+- Keyword/heuristic routing into specialized roles
+- Local task persistence under `.cooperations/`
+- Generated artifacts and task summaries under `generated/`
+- CLI-backed role execution using Claude Code and Codex
+- Shared workflow event model used by the orchestrator, TUI, and GUI
 
-- **Sidebar** (left): Workflow steps with progress indicators, handoff history
-- **Main Panel** (center): Activity log, syntax-highlighted code display
-- **Bottom Panel** (appears when needed): Human decision prompts (Approve/Reject/Edit)
+## Stability Tiers
 
-Features:
-- Dark theme with neon cyan/magenta accents
-- Real-time progress streaming from orchestrator
-- Syntax highlighting via Chroma
-- GPU-accelerated rendering
+### Implemented Core
+
+- `coop run`, `coop status`, `coop history`
+- Role/profile runtime wiring
+- Local handoff and artifact persistence
+- TUI stream/event model
+
+### Secondary Interfaces
+
+- `coop tui` for interactive workflow execution
+- `coop gui` as an exploratory interface for demo and playback flows when built with `-tags gio`
+
+### Experimental / Reference
+
+- RVR and confidence-scoring documents in `docs/`
+- Long-form planning and design documents
+- Historical evaluation notes in `docs/WORK_JOURNAL.md`
 
 ## Project Layout
 
-- `cmd/coop/` CLI entrypoint
-- `internal/orchestrator/` workflow coordination with stream events
-- `internal/agents/` role-specific agents (architect, implementer, reviewer, navigator)
-- `internal/adapters/` model adapters (Claude, Codex)
-- `internal/gui/` Gio-based GUI application
-- `internal/gui/widgets/` custom neon-styled widgets
-- `internal/gui/stream/` event streaming for real-time updates
-- `docs/` strategy and plans
-- `examples/`, `examples2/` algorithm demos
+- `cmd/coop/`: CLI entrypoint
+- `internal/orchestrator/`: workflow engine, config, hooks, and routing
+- `internal/agents/`: role-specific agent wrappers
+- `internal/adapters/`: CLI adapters for Claude Code and Codex
+- `internal/context/`: local task, handoff, and artifact storage
+- `internal/tui/`: Bubble Tea interface and shared workflow stream types
+- `internal/gui/`: Gio-based exploratory interface
+- `docs/`: status, usage, plans, and research/reference material
+
+## Documentation
+
+- [docs/STATUS.md](docs/STATUS.md): current implemented vs experimental behavior
+- [docs/USAGE.md](docs/USAGE.md): command usage and runtime expectations
+- [docs/STRATEGY.md](docs/STRATEGY.md): research/strategy direction
+- [docs/WORK_JOURNAL.md](docs/WORK_JOURNAL.md): historical evaluation notes
 
 ## Security
 
-See `SECURITY.md`.
+See [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-See `CONTRIBUTING.md`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GNU Affero General Public License v3.0. See `LICENSE`.
+GNU Affero General Public License v3.0. See [LICENSE](LICENSE).

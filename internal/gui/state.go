@@ -1,3 +1,5 @@
+//go:build gio
+
 // internal/gui/state.go
 package gui
 
@@ -68,7 +70,7 @@ type AppState struct {
 // NewAppState constructs an AppState with sensible defaults.
 func NewAppState() *AppState {
 	return &AppState{
-		Connected:        false,
+		Connected:         false,
 		TaskDescription:   "",
 		TaskInProgress:    false,
 		Completed:         false,

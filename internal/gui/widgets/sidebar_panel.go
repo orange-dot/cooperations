@@ -1,3 +1,5 @@
+//go:build gio
+
 // internal/gui/widgets/sidebar_panel.go
 package widgets
 

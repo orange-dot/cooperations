@@ -1,12 +1,14 @@
 # Cooperations Work Journal
 
+> Status note: These are historical evaluation notes from earlier iterations of the project. Use [STATUS.md](STATUS.md) and [README.md](../README.md) as the current source of truth.
+
 **Date:** 2026-01-30
 **Session:** Initial Algorithm Generation Run
 **Duration:** ~30 minutes (19:17 - 19:46 UTC)
 
 ## Overview
 
-This journal documents the first production run of the Cooperations mob programming orchestrator. The system coordinated two AI models (Claude Opus 4.5 and Codex 5.2) working as a team to implement common algorithms in Go.
+This journal documents an early recorded evaluation run of the Cooperations orchestrator. It captures historical experiments and should not be read as the current runtime contract.
 
 ## Models Used
 
@@ -173,7 +175,7 @@ The Cooperations orchestrator successfully demonstrated AI mob programming:
 - Generated 11 working algorithm implementations
 - Total API time ~15 minutes for 11 algorithms
 
-The system is functional for code generation tasks. Key improvements needed:
+The session suggested that the orchestrator could produce useful code-generation results, but these notes are historical and intentionally narrower than the current project description. Key improvements identified at the time:
 1. Better output post-processing
 2. Tuned reviewer strictness
 3. Task complexity-aware cycle limits

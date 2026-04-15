@@ -8,7 +8,6 @@ import (
 	"cooperations/internal/adapters"
 	"cooperations/internal/agents"
 	coopctx "cooperations/internal/context"
-	"cooperations/internal/rvr"
 	"cooperations/internal/tui/stream"
 	"cooperations/internal/types"
 )
@@ -23,14 +22,16 @@ type Orchestrator struct {
 	roleProfiles  map[types.Role]string
 	modelProfiles map[string]ModelProfile
 	roleTaskTypes map[types.Role]string
-	rvrConfig     *rvr.RVRConfig
 	hooks         *HookController // Hook controller for workflow control
+	repoRoot      string
 }
 
 // New creates a new orchestrator with the given configuration.
 func New(config WorkflowConfig) (*Orchestrator, error) {
 	appCfg := DefaultAppConfig()
-	appCfg.Workflow.MaxReviewCycles = config.MaxReviewCycles
+	if config.MaxReviewCycles > 0 {
+		appCfg.Workflow.MaxReviewCycles = config.MaxReviewCycles
+	}
 	if len(config.RoleTaskTypes) > 0 {
 		appCfg.Workflow.RoleTaskTypes = config.RoleTaskTypes
 	}
@@ -71,67 +72,17 @@ func NewFromConfig(cfg AppConfig) (*Orchestrator, error) {
 		return nil, err
 	}
 
-	// Initialize CLIs per profile
-	cliCache := make(map[string]adapters.CLI)
-	agentMap := make(map[types.Role]agents.Agent)
-
-	for role, profileName := range roleProfiles {
-		profile, ok := cfg.Models[profileName]
-		if !ok {
-			return nil, fmt.Errorf("model profile not found: %s", profileName)
-		}
-		provider := normalizeProvider(profile.Provider)
-		if provider == "" {
-			return nil, fmt.Errorf("model profile %s missing provider", profileName)
-		}
-
-		cli, ok := cliCache[profileName]
-		if !ok {
-			switch provider {
-			case "claude-cli":
-				created, err := adapters.NewClaudeCLIWithConfig(profile.Claude)
-				if err != nil {
-					return nil, fmt.Errorf("create claude CLI: %w", err)
-				}
-				cli = created
-			case "codex-cli":
-				created, err := adapters.NewCodexCLIWithConfig(repoRoot, profile.Codex)
-				if err != nil {
-					return nil, fmt.Errorf("create codex CLI: %w", err)
-				}
-				cli = created
-			default:
-				return nil, fmt.Errorf("unsupported provider: %s", provider)
-			}
-			cliCache[profileName] = cli
-		}
-
-		taskType := roleTaskTypes[role]
-		switch role {
-		case types.RoleArchitect:
-			agentMap[role] = agents.NewArchitectAgent(cli, &cfg.RVR, taskType)
-		case types.RoleImplementer:
-			agentMap[role] = agents.NewImplementerAgent(cli, &cfg.RVR, taskType)
-		case types.RoleReviewer:
-			agentMap[role] = agents.NewReviewerAgent(cli, &cfg.RVR, taskType)
-		case types.RoleNavigator:
-			agentMap[role] = agents.NewNavigatorAgent(cli, &cfg.RVR, taskType)
-		case types.RoleHuman:
-			// Human agent not configured here
-		}
-	}
-
 	return &Orchestrator{
 		router:        NewRouter(),
-		agents:        agentMap,
+		agents:        make(map[types.Role]agents.Agent),
 		store:         store,
 		config:        cfg.Workflow,
 		stream:        nil,
 		roleProfiles:  roleProfiles,
 		modelProfiles: cfg.Models,
 		roleTaskTypes: roleTaskTypes,
-		rvrConfig:     &cfg.RVR,
 		hooks:         NewHookController(),
+		repoRoot:      repoRoot,
 	}, nil
 }
 
@@ -162,6 +113,10 @@ func (o *Orchestrator) Run(ctx context.Context, taskDescription string) (types.W
 
 	// Start control listener if stream is available
 	o.startControlListener(ctx)
+
+	if err := o.ensureAgents(); err != nil {
+		return types.WorkflowResult{}, fmt.Errorf("initialize agents: %w", err)
+	}
 
 	// Create task
 	task, err := o.store.CreateTask(taskDescription)
@@ -211,6 +166,62 @@ func (o *Orchestrator) ListTasks() ([]types.Task, error) {
 // GetHandoffs returns handoffs for a task.
 func (o *Orchestrator) GetHandoffs(taskID string) ([]types.Handoff, error) {
 	return o.store.LoadHandoffs(taskID)
+}
+
+func (o *Orchestrator) ensureAgents() error {
+	if len(o.agents) > 0 {
+		return nil
+	}
+
+	cliCache := make(map[string]adapters.CLI)
+	agentMap := make(map[types.Role]agents.Agent)
+
+	for role, profileName := range o.roleProfiles {
+		profile, ok := o.modelProfiles[profileName]
+		if !ok {
+			return fmt.Errorf("model profile not found: %s", profileName)
+		}
+
+		provider := normalizeProvider(profile.Provider)
+		if provider == "" {
+			return fmt.Errorf("model profile %s missing provider", profileName)
+		}
+
+		cli, ok := cliCache[profileName]
+		if !ok {
+			var err error
+			switch provider {
+			case string(types.ModelClaudeCLI):
+				cli, err = adapters.NewClaudeCLIWithConfig(profile.Claude)
+			case string(types.ModelCodexCLI):
+				cli, err = adapters.NewCodexCLIWithConfig(o.repoRoot, profile.Codex)
+			default:
+				err = fmt.Errorf("unsupported provider: %s", provider)
+			}
+			if err != nil {
+				return err
+			}
+			cliCache[profileName] = cli
+		}
+
+		switch role {
+		case types.RoleArchitect:
+			agentMap[role] = agents.NewArchitectAgent(cli)
+		case types.RoleImplementer:
+			agentMap[role] = agents.NewImplementerAgent(cli)
+		case types.RoleReviewer:
+			agentMap[role] = agents.NewReviewerAgent(cli)
+		case types.RoleNavigator:
+			agentMap[role] = agents.NewNavigatorAgent(cli)
+		}
+	}
+
+	if len(agentMap) == 0 {
+		return fmt.Errorf("no runnable agent roles configured")
+	}
+
+	o.agents = agentMap
+	return nil
 }
 
 // Hooks returns the hook controller for external registration.

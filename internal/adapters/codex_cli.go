@@ -25,11 +25,28 @@ type CodexCLI struct {
 	binaryPath string
 	timeout    time.Duration
 	workDir    string // Repository root directory
+	model      string
+}
+
+// CodexCLIConfig configures the local Codex CLI wrapper.
+type CodexCLIConfig struct {
+	BinaryPath string        `yaml:"binary_path"`
+	Timeout    time.Duration `yaml:"timeout"`
+	Model      string        `yaml:"model"`
+	WorkDir    string        `yaml:"work_dir"`
 }
 
 // NewCodexCLI creates a new Codex CLI executor with full agentic access.
 func NewCodexCLI(workDir string) (*CodexCLI, error) {
-	binaryPath := os.Getenv("CODEX_CLI_PATH")
+	return NewCodexCLIWithConfig(workDir, CodexCLIConfig{})
+}
+
+// NewCodexCLIWithConfig creates a new Codex CLI executor with explicit settings.
+func NewCodexCLIWithConfig(workDir string, cfg CodexCLIConfig) (*CodexCLI, error) {
+	binaryPath := cfg.BinaryPath
+	if binaryPath == "" {
+		binaryPath = os.Getenv("CODEX_CLI_PATH")
+	}
 	if binaryPath == "" {
 		binaryPath = defaultCodexCLIBinary
 	}
@@ -40,15 +57,28 @@ func NewCodexCLI(workDir string) (*CodexCLI, error) {
 		return nil, fmt.Errorf("codex CLI not found: %w (install with: npm install -g @openai/codex)", err)
 	}
 
-	// Use current directory if workDir not specified
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = defaultCodexCLITimeout
+	}
+
+	if cfg.WorkDir != "" {
+		workDir = cfg.WorkDir
+	}
 	if workDir == "" {
 		workDir, _ = os.Getwd()
 	}
 
+	model := cfg.Model
+	if model == "" {
+		model = "codex-cli"
+	}
+
 	return &CodexCLI{
 		binaryPath: path,
-		timeout:    defaultCodexCLITimeout,
+		timeout:    timeout,
 		workDir:    workDir,
+		model:      model,
 	}, nil
 }
 
@@ -73,7 +103,7 @@ func (c *CodexCLI) Execute(ctx context.Context, prompt string) (types.CLIRespons
 		"--full-auto",
 		"--sandbox", "workspace-write",
 		"--ask-for-approval", "never",
-		"-C", c.workDir,                              // Working directory = repo root
+		"-C", c.workDir, // Working directory = repo root
 	)
 
 	var stdout, stderr bytes.Buffer
@@ -130,7 +160,7 @@ func (c *CodexCLI) Execute(ctx context.Context, prompt string) (types.CLIRespons
 	} else {
 		resp.Content = content.String()
 	}
-	resp.Model = "codex-cli"
+	resp.Model = c.model
 	resp.TokensUsed = tokensUsed
 
 	return resp, nil

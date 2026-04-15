@@ -25,11 +25,11 @@ Provide your design in a clear, structured format including:
 
 // ArchitectAgent handles system design tasks using Claude CLI.
 type ArchitectAgent struct {
-	cli *adapters.ClaudeCLI
+	cli adapters.CLI
 }
 
 // NewArchitectAgent creates a new Architect agent with Claude CLI.
-func NewArchitectAgent(cli *adapters.ClaudeCLI) *ArchitectAgent {
+func NewArchitectAgent(cli adapters.CLI) *ArchitectAgent {
 	return &ArchitectAgent{cli: cli}
 }
 

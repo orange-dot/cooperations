@@ -42,8 +42,8 @@ func main() {
 	// Root command
 	rootCmd := &cobra.Command{
 		Use:   "coop",
-		Short: "Cooperations - AI mob programming orchestrator",
-		Long:  "Coordinates Claude Opus 4.5 and Codex 5.2 as collaborative mob programmers.",
+		Short: "Cooperations - local-first AI workflow orchestration toolkit",
+		Long:  "Coordinates specialized CLI-backed agents for local software workflow orchestration.",
 	}
 
 	// Run command
@@ -80,7 +80,7 @@ func main() {
 	guiCmd := &cobra.Command{
 		Use:   "gui <task>",
 		Short: "Launch the graphical interface for a task",
-		Long:  "Opens the futuristic Gio-based GUI for interactive mob programming workflow.",
+		Long:  "Opens the exploratory Gio-based GUI for interactive workflow playback and review.",
 		Args:  cobra.ExactArgs(1),
 		RunE:  runGUI,
 	}
@@ -91,7 +91,7 @@ func main() {
 	tuiCmd := &cobra.Command{
 		Use:   "tui [task]",
 		Short: "Launch the terminal user interface",
-		Long:  "Opens the Bubble Tea-based TUI for interactive mob programming workflow.",
+		Long:  "Opens the Bubble Tea-based TUI for interactive workflow execution.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE:  runTUI,
 	}

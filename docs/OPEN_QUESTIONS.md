@@ -1,5 +1,7 @@
 # Open Questions for Refinement
 
+> Status note: This is reference material for ongoing design questions and decisions. It is not the source of truth for the current runtime. See [STATUS.md](STATUS.md).
+
 This document tracks unresolved questions from the strategy that need answers before or during implementation. Update with decisions as they are made.
 
 ## Status Legend

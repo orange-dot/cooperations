@@ -11,11 +11,11 @@ import (
 
 // ImplementerAgent handles code implementation using Codex CLI with full agentic access.
 type ImplementerAgent struct {
-	cli *adapters.CodexCLI
+	cli adapters.CLI
 }
 
 // NewImplementerAgent creates a new Implementer agent with Codex CLI.
-func NewImplementerAgent(cli *adapters.CodexCLI) *ImplementerAgent {
+func NewImplementerAgent(cli adapters.CLI) *ImplementerAgent {
 	return &ImplementerAgent{cli: cli}
 }
 

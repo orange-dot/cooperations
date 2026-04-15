@@ -1,4 +1,6 @@
 // internal/gui/widgets/neon_progress.go
+//go:build gio
+
 package widgets
 
 import (

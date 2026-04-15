@@ -1,4 +1,6 @@
 // internal/gui/widgets/neon_button.go
+//go:build gio
+
 package widgets
 
 import (

@@ -1,4 +1,6 @@
 // internal/gui/widgets/bottom_panel.go
+//go:build gio
+
 package widgets
 
 import (

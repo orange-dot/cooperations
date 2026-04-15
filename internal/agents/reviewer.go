@@ -31,11 +31,11 @@ Structure your review as:
 
 // ReviewerAgent handles code review using Claude CLI.
 type ReviewerAgent struct {
-	cli *adapters.ClaudeCLI
+	cli adapters.CLI
 }
 
 // NewReviewerAgent creates a new Reviewer agent with Claude CLI.
-func NewReviewerAgent(cli *adapters.ClaudeCLI) *ReviewerAgent {
+func NewReviewerAgent(cli adapters.CLI) *ReviewerAgent {
 	return &ReviewerAgent{cli: cli}
 }
 

@@ -1,5 +1,7 @@
 # Cooperations: AI Mob Programming Workflow
 
+> Status note: This is a research and strategy document. It does not define the default runtime contract. See [STATUS.md](STATUS.md) for current implemented behavior.
+
 A greenfield project combining multiple AI models (Claude Opus 4.5 and Codex 5.2) as collaborative "mob programmers" for software development.
 
 ## Vision

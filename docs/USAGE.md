@@ -1,280 +1,118 @@
-# Cooperations CLI Usage
+# Cooperations Usage
 
-## Quick Start
+See [STATUS.md](STATUS.md) for the current implementation matrix. This document focuses on the supported runtime paths.
+
+## Prerequisites
+
+- Go 1.24+
+- Installed `claude` CLI
+- Installed `codex` CLI
+
+The repository does not manage provider API keys directly. Authenticate each CLI with its own setup flow before running real tasks.
+
+## Build
 
 ```bash
-# Build the CLI
+cp .env.example .env
 go build -o coop ./cmd/coop
-
-# Configure API keys in .env
-ANTHROPIC_API_KEY=sk-ant-...
-CODEX_API_KEY=sk-...
-
-# Run a task
-./coop run "implement a health check endpoint"
 ```
 
-## Commands
+## Core Commands
 
-### run
+### `run`
 
-Execute a task through the mob programming workflow.
+Execute a task through the orchestrated workflow.
 
 ```bash
 coop run <task> [flags]
 ```
 
-**Flags:**
-| Flag | Short | Description |
-|------|-------|-------------|
-| `--output` | `-o` | Write generated code to file |
-| `--dry-run` | | Show routing decision without executing |
-| `--verbose` | `-v` | Show detailed output including generated code |
-| `--max-cycles` | | Override max review cycles (default: 2) |
-| `--workflow` | | Force workflow type: `feature`, `bugfix`, `review` |
+Flags:
 
-**Examples:**
+- `--output`, `-o`: write generated code to a file
+- `--dry-run`: show routing decision without running model tooling
+- `--verbose`, `-v`: show detailed output
+- `--max-cycles`: override review cycle limit
+- `--workflow`: reserved workflow hint for future use
+
+Examples:
+
 ```bash
-# Basic usage - auto-routes based on keywords
-coop run "design a user authentication system"
-coop run "implement JWT token validation"
-coop run "review the login handler for security issues"
-
-# Write generated code to file
-coop run -o dijkstra.go "implement dijkstra algorithm"
-coop run --output api.go "implement REST API handler"
-
-# Combine flags
-coop run -v -o output.go --max-cycles 2 "implement binary search"
-
-# Dry run - preview routing without API calls
-coop run --dry-run "fix the nil pointer in UserService"
-
-# Verbose - see full output including generated code
-coop run -v "add input validation to the API"
-
-# Override review cycles
-coop run --max-cycles 3 "refactor the database layer"
+coop run --dry-run "implement a health check endpoint"
+coop run "implement a health check endpoint"
+coop run -o internal/example/generated.go "implement a parser"
 ```
 
-### status
+### `status`
 
-Show task status.
+Show the most recent task or a specific task.
 
 ```bash
-coop status [task_id]
-```
-
-**Examples:**
-```bash
-# Show most recent task
 coop status
-
-# Show specific task with handoff history
-coop status 1706620800000000000
-```
-
-**Output:**
-```
-Task: 1706620800000000000
-Status: completed
-Created: 2024-01-30T12:00:00Z
-Description: implement a health check endpoint
-
-Handoffs: 3
-  1. implementer -> reviewer (codex-5-2, 1200 tokens)
-  2. reviewer -> implementer (claude-opus-4-5, 800 tokens)
-  3. implementer -> done (codex-5-2, 600 tokens)
-```
-
-### history
-
-List past tasks.
-
-```bash
-coop history [flags]
-```
-
-**Flags:**
-| Flag | Description |
-|------|-------------|
-| `--limit` | Number of tasks to show (default: 10) |
-
-**Examples:**
-```bash
-# Show last 10 tasks
-coop history
-
-# Show last 20 tasks
-coop history --limit=20
-```
-
-**Output:**
-```
-Recent tasks (showing 10 of 25):
-
-  1706620800000000000  [completed]  implement a health check endpoint
-  1706620900000000000  [completed]  add logging to the API
-  1706621000000000000  [failed]     design a caching layer
-```
-
-## Routing Rules
-
-Tasks are automatically routed to the appropriate agent based on keywords:
-
-| Keywords | Target Role | Model |
-|----------|-------------|-------|
-| `design`, `architect`, `plan`, `structure`, `api`, `interface`, `schema` | Architect | Claude Opus 4.5 |
-| `implement`, `code`, `build`, `create`, `write`, `add`, `fix`, `bug` | Implementer | Codex 5.2 |
-| `review`, `check`, `verify`, `test`, `audit`, `security` | Reviewer | Claude Opus 4.5 |
-| `help`, `stuck`, `context`, `status`, `what`, `where`, `why`, `how` | Navigator | Claude Opus 4.5 |
-| (no match) | Implementer | Codex 5.2 |
-
-Use `--dry-run` to preview routing:
-```bash
-$ coop run --dry-run "design a REST API"
-[DRY-RUN] Task would be routed to: architect (confidence: 100%)
-```
-
-## Workflow
-
-### Feature Development
-```
-User Request
-    ↓
-Architect (design)
-    ↓
-Implementer (code)
-    ↓
-Reviewer (review)
-    ↓ (if changes needed, loop back to Implementer)
-Done
-```
-
-### Bug Fix
-```
-User Request
-    ↓
-Reviewer (analyze bug)
-    ↓
-Architect (design fix)
-    ↓
-Implementer (implement fix)
-    ↓
-Reviewer (verify fix)
-    ↓
-Done
-```
-
-### Review Cycle Limit
-
-By default, the workflow allows **2 review cycles** before stopping. This prevents infinite loops when the Reviewer and Implementer disagree.
-
-Override with `--max-cycles`:
-```bash
-coop run --max-cycles 3 "implement complex feature"
-```
-
-## Output Files
-
-### Writing Code to File
-
-Use `-o` / `--output` to write generated code directly to a file:
-
-```bash
-coop run -o mycode.go "implement a stack data structure"
-```
-
-Output:
-```
-[START] Running task: implement a stack data structure
-[COMPLETE] Task 1706620800000000000 completed successfully
-Artifacts saved to: .cooperations/handoffs/1706620800000000000.json
-Code written to: mycode.go
-```
-
-The CLI automatically extracts code from markdown code blocks if present.
-
-### Task Data
-
-All task data is stored in `.cooperations/`:
-
-```
-.cooperations/
-├── tasks.json              # List of all tasks
-└── handoffs/
-    ├── 170662080000.json   # Handoff history for task
-    └── 170662090000.json   # Handoff history for task
-```
-
-Generated artifacts are stored in `generated/` by default:
-
-```
-generated/
-└── 1706620800000000000/
-    ├── README.md
-    ├── design.md
-    ├── review.md
-    └── code/
-        └── main.go
-```
-
-### Handoff Format
-
-Each handoff is a JSON object:
-```json
-{
-  "task_id": "1706620800000000000",
-  "timestamp": "2024-01-30T12:00:00Z",
-  "from_role": "implementer",
-  "to_role": "reviewer",
-  "context": {
-    "task_description": "implement a health check endpoint",
-    "requirements": [],
-    "constraints": [],
-    "files_in_scope": []
-  },
-  "artifacts": {
-    "code": "func HealthCheck(w http.ResponseWriter, r *http.Request) { ... }"
-  },
-  "metadata": {
-    "tokens_used": 1200,
-    "model": "codex-5-2",
-    "duration_ms": 3500
-  }
-}
-```
-
-## Environment Variables
-
-Configure in `.env` file:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ANTHROPIC_API_KEY` | (required) | Claude Opus 4.5 API key |
-| `CODEX_API_KEY` | (required) | Codex 5.2 API key |
-| `COOPERATIONS_DIR` | `.cooperations` | Storage directory |
-| `COOPERATIONS_GENERATED_DIR` | `generated` | Generated artifacts directory |
-| `LOG_LEVEL` | `info` | Logging level: `debug`, `info`, `warn`, `error` |
-| `MAX_REVIEW_CYCLES` | `2` | Default max review cycles |
-
-## Troubleshooting
-
-### "ANTHROPIC_API_KEY environment variable not set"
-Ensure `.env` file exists and contains valid API key.
-
-### "exceeded max review cycles"
-The Reviewer requested changes more times than allowed. Either:
-- Increase `--max-cycles`
-- Simplify the task
-- Check if requirements are clear
-
-### Task stuck in loop
-The workflow stops automatically after max review cycles. Check the handoff history to see what the Reviewer is requesting.
-
-```bash
 coop status <task_id>
 ```
 
-### Debug logging
-Set `LOG_LEVEL=debug` in `.env` to see detailed routing and execution info.
+### `history`
+
+List recent task history.
+
+```bash
+coop history
+coop history --limit=20
+```
+
+## Secondary Interfaces
+
+### `tui`
+
+Run the Bubble Tea interface against a live workflow or demo stream.
+
+```bash
+coop tui "implement a health check endpoint"
+coop tui --demo
+```
+
+### `gui`
+
+Run the Gio-based exploratory GUI.
+
+```bash
+go build -tags gio -o coop ./cmd/coop
+coop gui --demo "review the workflow"
+coop gui "implement a health check endpoint"
+```
+
+The GUI is not the primary supported runtime path. Treat it as a secondary interface and demo surface. Default builds use a stub and require `-tags gio` plus Gio system libraries for the real GUI.
+
+## Environment Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CLAUDE_CLI_PATH` | `claude` | Override Claude CLI binary path |
+| `CODEX_CLI_PATH` | `codex` | Override Codex CLI binary path |
+| `COOPERATIONS_DIR` | `.cooperations` | Task and handoff storage directory |
+| `COOPERATIONS_GENERATED_DIR` | `generated` | Generated artifact output directory |
+| `LOG_LEVEL` | `info` | Runtime logging level |
+| `MAX_REVIEW_CYCLES` | `2` | Maximum review loop count |
+
+## Local Output Layout
+
+Task state is stored locally:
+
+```text
+.cooperations/
+  tasks.json
+  handoffs/
+generated/
+  <task-id>/
+    code/
+    design.md
+    review.md
+    summary.md
+```
+
+## Notes On Scope
+
+- `status`, `history`, and `run --dry-run` work without model CLI initialization.
+- Real workflow execution requires the configured CLI tools to be installed and authenticated.
+- Research documents in `docs/` are reference material, not part of the default runtime contract.

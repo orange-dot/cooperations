@@ -30,11 +30,11 @@ Output format:
 
 // NavigatorAgent handles context tracking using Claude CLI.
 type NavigatorAgent struct {
-	cli *adapters.ClaudeCLI
+	cli adapters.CLI
 }
 
 // NewNavigatorAgent creates a new Navigator agent with Claude CLI.
-func NewNavigatorAgent(cli *adapters.ClaudeCLI) *NavigatorAgent {
+func NewNavigatorAgent(cli adapters.CLI) *NavigatorAgent {
 	return &NavigatorAgent{cli: cli}
 }
 

@@ -1,5 +1,7 @@
 # Orchestrator Implementation Plan
 
+> Status note: This is an implementation plan/archive document. It may describe work that is only partially implemented or no longer on the default runtime path. See [STATUS.md](STATUS.md).
+
 Build a Go CLI orchestrator that coordinates Claude Opus 4.5 and Codex 5.2 as mob programming agents with role-based task routing and JSON file handoffs. The orchestrator runs locally, uses local storage, and has no managed cloud dependencies (Docker for local runs is OK).
 
 ## Project Structure
