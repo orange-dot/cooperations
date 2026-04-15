@@ -8,8 +8,14 @@ func TestApplyAppDefaults_PreservesRuntimeDefaults(t *testing.T) {
 	if cfg.Workflow.MaxReviewCycles != 2 {
 		t.Fatalf("MaxReviewCycles = %d, want 2", cfg.Workflow.MaxReviewCycles)
 	}
-	if got := cfg.Roles["implementer"]; got != "codex_default" {
-		t.Fatalf("implementer role profile = %q, want %q", got, "codex_default")
+	if got := cfg.Roles["implementer"]; got != "implementer_default" {
+		t.Fatalf("implementer role profile = %q, want %q", got, "implementer_default")
+	}
+	if got := cfg.Roles["architect"]; got != "architect_default" {
+		t.Fatalf("architect role profile = %q, want %q", got, "architect_default")
+	}
+	if got := cfg.Models["reviewer_default"].Codex.ModelReasoningEffort; got != "high" {
+		t.Fatalf("reviewer effort = %q, want %q", got, "high")
 	}
 	if got := cfg.Workflow.RoleTaskTypes["reviewer"]; got != "review" {
 		t.Fatalf("reviewer task type = %q, want %q", got, "review")

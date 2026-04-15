@@ -22,18 +22,20 @@ const (
 // CodexCLI implements CLI interface for Codex CLI with full agentic access.
 // Used for implementer agent with full repo access.
 type CodexCLI struct {
-	binaryPath string
-	timeout    time.Duration
-	workDir    string // Repository root directory
-	model      string
+	binaryPath      string
+	timeout         time.Duration
+	workDir         string // Repository root directory
+	model           string
+	reasoningEffort string
 }
 
 // CodexCLIConfig configures the local Codex CLI wrapper.
 type CodexCLIConfig struct {
-	BinaryPath string        `yaml:"binary_path"`
-	Timeout    time.Duration `yaml:"timeout"`
-	Model      string        `yaml:"model"`
-	WorkDir    string        `yaml:"work_dir"`
+	BinaryPath           string        `yaml:"binary_path"`
+	Timeout              time.Duration `yaml:"timeout"`
+	Model                string        `yaml:"model"`
+	ModelReasoningEffort string        `yaml:"model_reasoning_effort"`
+	WorkDir              string        `yaml:"work_dir"`
 }
 
 // NewCodexCLI creates a new Codex CLI executor with full agentic access.
@@ -75,10 +77,11 @@ func NewCodexCLIWithConfig(workDir string, cfg CodexCLIConfig) (*CodexCLI, error
 	}
 
 	return &CodexCLI{
-		binaryPath: path,
-		timeout:    timeout,
-		workDir:    workDir,
-		model:      model,
+		binaryPath:      path,
+		timeout:         timeout,
+		workDir:         workDir,
+		model:           model,
+		reasoningEffort: strings.TrimSpace(cfg.ModelReasoningEffort),
 	}, nil
 }
 
@@ -88,29 +91,25 @@ func (c *CodexCLI) Name() string {
 }
 
 // Execute runs Codex CLI with the given prompt in full agentic mode.
-func (c *CodexCLI) Execute(ctx context.Context, prompt string) (types.CLIResponse, error) {
+func (c *CodexCLI) Execute(ctx context.Context, prompt string, opts types.ExecutionOptions) (types.CLIResponse, error) {
 	var resp types.CLIResponse
 
 	// Create context with timeout
 	execCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	// Build command with write access and no approvals:
-	// codex exec "prompt" --json --full-auto --sandbox workspace-write --ask-for-approval never -C workdir
-	cmd := exec.CommandContext(execCtx, c.binaryPath,
-		"exec", prompt,
-		"--json",
-		"--full-auto",
-		"--sandbox", "workspace-write",
-		"--ask-for-approval", "never",
-		"-C", c.workDir, // Working directory = repo root
-	)
+	args, err := c.buildCommandArgs(prompt, opts)
+	if err != nil {
+		return resp, err
+	}
+
+	cmd := exec.CommandContext(execCtx, c.binaryPath, args...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		if execCtx.Err() == context.DeadlineExceeded {
 			return resp, fmt.Errorf("codex CLI timed out after %v", c.timeout)
@@ -164,6 +163,36 @@ func (c *CodexCLI) Execute(ctx context.Context, prompt string) (types.CLIRespons
 	resp.TokensUsed = tokensUsed
 
 	return resp, nil
+}
+
+func (c *CodexCLI) buildCommandArgs(prompt string, opts types.ExecutionOptions) ([]string, error) {
+	sandbox := strings.TrimSpace(string(opts.Sandbox))
+	switch types.SandboxMode(sandbox) {
+	case types.SandboxReadOnly, types.SandboxWorkspaceWrite, types.SandboxDangerFullAccess:
+	default:
+		return nil, fmt.Errorf("codex sandbox mode is required and must be one of: read-only, workspace-write, danger-full-access")
+	}
+
+	args := []string{"exec"}
+	if c.model != "" {
+		args = append(args, "-m", c.model)
+	}
+	if effort := strings.TrimSpace(c.configuredReasoningEffort()); effort != "" {
+		args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", effort))
+	}
+	args = append(args,
+		"--json",
+		"--sandbox", sandbox,
+		"--ask-for-approval", "never",
+		"-C", c.workDir,
+		prompt,
+	)
+
+	return args, nil
+}
+
+func (c *CodexCLI) configuredReasoningEffort() string {
+	return strings.TrimSpace(c.reasoningEffort)
 }
 
 // Codex CLI JSONL event types

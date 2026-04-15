@@ -23,12 +23,12 @@ Provide your design in a clear, structured format including:
 3. File structure if applicable
 4. Any important constraints or considerations`
 
-// ArchitectAgent handles system design tasks using Claude CLI.
+// ArchitectAgent handles system design tasks through Codex CLI.
 type ArchitectAgent struct {
 	cli adapters.CLI
 }
 
-// NewArchitectAgent creates a new Architect agent with Claude CLI.
+// NewArchitectAgent creates a new Architect agent.
 func NewArchitectAgent(cli adapters.CLI) *ArchitectAgent {
 	return &ArchitectAgent{cli: cli}
 }
@@ -42,9 +42,12 @@ func (a *ArchitectAgent) Role() types.Role {
 func (a *ArchitectAgent) Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error) {
 	start := time.Now()
 
-	prompt := buildClaudePrompt(architectSystemPrompt, handoff)
+	prompt, err := buildRolePrompt(architectSystemPrompt, handoff)
+	if err != nil {
+		return types.AgentResponse{}, err
+	}
 
-	resp, err := a.cli.Execute(ctx, prompt)
+	resp, err := a.cli.Execute(ctx, prompt, executionOptionsFromHandoff(handoff))
 	if err != nil {
 		return types.AgentResponse{}, err
 	}

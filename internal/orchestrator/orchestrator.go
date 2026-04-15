@@ -108,6 +108,11 @@ func NewWithStreamFromConfig(cfg AppConfig, ws *stream.WorkflowStream) (*Orchest
 
 // Run executes a task through the workflow.
 func (o *Orchestrator) Run(ctx context.Context, taskDescription string) (types.WorkflowResult, error) {
+	return o.RunTask(ctx, types.TaskRequest{Description: taskDescription})
+}
+
+// RunTask executes a structured task request through the workflow.
+func (o *Orchestrator) RunTask(ctx context.Context, req types.TaskRequest) (types.WorkflowResult, error) {
 	// Reset hook controller for new workflow
 	o.hooks.Reset()
 
@@ -118,8 +123,16 @@ func (o *Orchestrator) Run(ctx context.Context, taskDescription string) (types.W
 		return types.WorkflowResult{}, fmt.Errorf("initialize agents: %w", err)
 	}
 
+	req, err := NormalizeTaskRequest(req)
+	if err != nil {
+		return types.WorkflowResult{}, err
+	}
+	if err := ValidateRunnableTaskRequest(req); err != nil {
+		return types.WorkflowResult{}, err
+	}
+
 	// Create task
-	task, err := o.store.CreateTask(taskDescription)
+	task, err := o.store.CreateTask(req)
 	if err != nil {
 		return types.WorkflowResult{}, fmt.Errorf("create task: %w", err)
 	}
@@ -130,7 +143,7 @@ func (o *Orchestrator) Run(ctx context.Context, taskDescription string) (types.W
 	}
 
 	// Route to initial role
-	initialRole := o.router.Route(taskDescription)
+	initialRole := o.router.Route(req.Description)
 
 	// Execute workflow
 	result, err := o.executeWorkflow(ctx, task, initialRole)

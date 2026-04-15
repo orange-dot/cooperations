@@ -28,22 +28,38 @@ type ModelProfile struct {
 func DefaultAppConfig() AppConfig {
 	return AppConfig{
 		Roles: map[string]string{
-			string(types.RoleArchitect):   "claude_default",
-			string(types.RoleImplementer): "codex_default",
-			string(types.RoleReviewer):    "claude_default",
-			string(types.RoleNavigator):   "claude_default",
+			string(types.RoleArchitect):   "architect_default",
+			string(types.RoleImplementer): "implementer_default",
+			string(types.RoleReviewer):    "reviewer_default",
+			string(types.RoleNavigator):   "navigator_default",
 		},
 		Models: map[string]ModelProfile{
-			"claude_default": {
-				Provider: string(types.ModelClaudeCLI),
-				Claude: adapters.ClaudeCLIConfig{
-					Model: "claude-code",
-				},
-			},
-			"codex_default": {
+			"architect_default": {
 				Provider: string(types.ModelCodexCLI),
 				Codex: adapters.CodexCLIConfig{
-					Model: "codex-cli",
+					Model:                "gpt-5.4",
+					ModelReasoningEffort: "high",
+				},
+			},
+			"implementer_default": {
+				Provider: string(types.ModelCodexCLI),
+				Codex: adapters.CodexCLIConfig{
+					Model:                "gpt-5.3-codex",
+					ModelReasoningEffort: "medium",
+				},
+			},
+			"reviewer_default": {
+				Provider: string(types.ModelCodexCLI),
+				Codex: adapters.CodexCLIConfig{
+					Model:                "gpt-5.4",
+					ModelReasoningEffort: "high",
+				},
+			},
+			"navigator_default": {
+				Provider: string(types.ModelCodexCLI),
+				Codex: adapters.CodexCLIConfig{
+					Model:                "gpt-5.4-mini",
+					ModelReasoningEffort: "low",
 				},
 			},
 		},
@@ -142,6 +158,9 @@ func mergeModelProfile(base ModelProfile, override ModelProfile) ModelProfile {
 	}
 	if override.Codex.Model != "" {
 		out.Codex.Model = override.Codex.Model
+	}
+	if override.Codex.ModelReasoningEffort != "" {
+		out.Codex.ModelReasoningEffort = override.Codex.ModelReasoningEffort
 	}
 	if override.Codex.WorkDir != "" {
 		out.Codex.WorkDir = override.Codex.WorkDir

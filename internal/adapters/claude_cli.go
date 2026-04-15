@@ -76,8 +76,9 @@ func (c *ClaudeCLI) Name() string {
 }
 
 // Execute runs Claude CLI with the given prompt.
-func (c *ClaudeCLI) Execute(ctx context.Context, prompt string) (types.CLIResponse, error) {
+func (c *ClaudeCLI) Execute(ctx context.Context, prompt string, opts types.ExecutionOptions) (types.CLIResponse, error) {
 	var resp types.CLIResponse
+	_ = opts
 
 	// Create context with timeout
 	execCtx, cancel := context.WithTimeout(ctx, c.timeout)

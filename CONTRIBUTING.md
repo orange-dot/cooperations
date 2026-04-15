@@ -5,9 +5,10 @@ Thanks for helping improve Cooperations.
 ## Prerequisites
 
 - Go 1.24+
-- `claude` and `codex` CLIs installed for real workflow execution
+- Linux with bash
+- `codex` CLI installed for real workflow execution
 
-`status`, `history`, and `run --dry-run` do not require the model CLIs. Real workflow runs do.
+`status`, `history`, and `run --dry-run` do not require Codex CLI initialization. Real workflow runs do.
 The real Gio GUI build is opt-in via `go build -tags gio`.
 
 ## Setup
@@ -20,6 +21,8 @@ go test ./...
 ## Development Guidelines
 
 - Keep the implemented runtime truthful and local-first.
+- Keep the runtime Codex CLI-first; do not add OpenAI API provider wiring casually.
+- Preserve the fail-closed task contract for sandbox and capability validation.
 - Preserve the split between implemented core and experimental/reference material.
 - Prefer simple, readable Go code over speculative abstractions.
 - Add tests for bug fixes and non-trivial behavior changes.

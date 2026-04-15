@@ -2,13 +2,13 @@
 
 Local-first research toolkit for orchestrating specialized AI agents in software workflows.
 
-Cooperations explores a role-based workflow built around explicit handoffs between `architect`, `implementer`, `reviewer`, and `navigator` agents. The current project favors inspectable local execution over opaque automation: tasks, handoffs, generated artifacts, and workflow history are stored on disk, and the runtime is intentionally split between implemented behavior and experimental research directions.
+Cooperations explores a role-based workflow built around explicit handoffs between `architect`, `implementer`, `reviewer`, and `navigator` agents. The implemented runtime is intentionally narrow and truthful: it is **Codex CLI-first**, **Linux/bash-oriented**, and stores task history, handoffs, generated artifacts, sandbox mode, and activated task capabilities on disk.
 
 ## Status
 
 See [docs/STATUS.md](docs/STATUS.md) for the source-of-truth status matrix. In short:
 
-- Implemented core: CLI orchestration, heuristic routing, local task/handoff storage, Claude CLI and Codex CLI adapters
+- Implemented core: Codex CLI orchestration, heuristic routing, per-task sandbox contract, optional task-scoped capabilities, local task/handoff storage
 - Secondary interfaces: Bubble Tea TUI and an opt-in Gio GUI build
 - Experimental/reference: RVR, meta-cognitive reasoning notes, benchmark and planning documents
 
@@ -16,12 +16,12 @@ See [docs/STATUS.md](docs/STATUS.md) for the source-of-truth status matrix. In s
 
 Requirements:
 
+- Linux with bash
 - Go 1.24+
-- Installed `claude` CLI for Claude-backed roles
-- Installed `codex` CLI for Codex-backed roles
+- Installed `codex` CLI
 - Optional local overrides from `.env.example`
 
-Authentication for model providers is handled by the respective CLI tools, not by this repository.
+The repository does not use the OpenAI API directly. Authenticate `codex` through its own CLI flow before running real tasks.
 
 Build:
 
@@ -30,24 +30,25 @@ cp .env.example .env
 go build -o coop ./cmd/coop
 ```
 
-Inspect routing without running any model tooling:
+Inspect routing without running model tooling:
 
 ```bash
 ./coop run --dry-run "implement a health check endpoint"
 ./coop history
 ```
 
-Run the CLI workflow:
+Run a real task with an explicit sandbox:
 
 ```bash
-./coop run "implement a health check endpoint"
-./coop status
+./coop run --sandbox workspace-write "implement a health check endpoint"
+./coop run --task-file examples/feature-request.json
+./coop run --task-file examples/feature-request.yaml --capability skill:playwright
 ```
 
 Optional interfaces:
 
 ```bash
-./coop tui "implement a health check endpoint"
+./coop tui --sandbox workspace-write "implement a health check endpoint"
 go build -tags gio -o coop ./cmd/coop
 ./coop gui --demo "review the workflow"
 ```
@@ -55,17 +56,30 @@ go build -tags gio -o coop ./cmd/coop
 ## What Works Now
 
 - Keyword/heuristic routing into specialized roles
+- Task-scoped sandbox enforcement for real runs
+- Optional task-scoped capability references:
+  - `plugin:<name>`
+  - `plugin_skill:<plugin>:<skill>`
+  - `skill:<name>`
 - Local task persistence under `.cooperations/`
 - Generated artifacts and task summaries under `generated/`
-- CLI-backed role execution using Claude Code and Codex
 - Shared workflow event model used by the orchestrator, TUI, and GUI
+
+## Runtime Contract
+
+- Real workflow execution requires an explicit sandbox on every task.
+- Supported sandbox modes are `read-only`, `workspace-write`, and `danger-full-access`.
+- Capability references are optional; when omitted, the task runs as a regular Codex model task.
+- If a capability is explicitly requested but not available locally, the task fails before execution.
+- `run --dry-run`, `status`, and `history` do not require Codex CLI initialization.
 
 ## Stability Tiers
 
 ### Implemented Core
 
 - `coop run`, `coop status`, `coop history`
-- Role/profile runtime wiring
+- Codex-only role/profile runtime wiring
+- Per-task sandbox and capability contract
 - Local handoff and artifact persistence
 - TUI stream/event model
 
@@ -83,9 +97,10 @@ go build -tags gio -o coop ./cmd/coop
 ## Project Layout
 
 - `cmd/coop/`: CLI entrypoint
-- `internal/orchestrator/`: workflow engine, config, hooks, and routing
+- `internal/orchestrator/`: workflow engine, task parsing, config, hooks, and routing
 - `internal/agents/`: role-specific agent wrappers
-- `internal/adapters/`: CLI adapters for Claude Code and Codex
+- `internal/adapters/`: Codex CLI adapter and legacy/reference adapters
+- `internal/capabilities/`: local capability resolution for plugins and skills
 - `internal/context/`: local task, handoff, and artifact storage
 - `internal/tui/`: Bubble Tea interface and shared workflow stream types
 - `internal/gui/`: Gio-based exploratory interface

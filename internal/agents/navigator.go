@@ -28,12 +28,12 @@ Output format:
 3. Next Steps: Recommended actions
 4. Questions: Any clarifications needed from the user`
 
-// NavigatorAgent handles context tracking using Claude CLI.
+// NavigatorAgent handles context tracking through Codex CLI.
 type NavigatorAgent struct {
 	cli adapters.CLI
 }
 
-// NewNavigatorAgent creates a new Navigator agent with Claude CLI.
+// NewNavigatorAgent creates a new Navigator agent.
 func NewNavigatorAgent(cli adapters.CLI) *NavigatorAgent {
 	return &NavigatorAgent{cli: cli}
 }
@@ -47,9 +47,12 @@ func (a *NavigatorAgent) Role() types.Role {
 func (a *NavigatorAgent) Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error) {
 	start := time.Now()
 
-	prompt := buildClaudePrompt(navigatorSystemPrompt, handoff)
+	prompt, err := buildRolePrompt(navigatorSystemPrompt, handoff)
+	if err != nil {
+		return types.AgentResponse{}, err
+	}
 
-	resp, err := a.cli.Execute(ctx, prompt)
+	resp, err := a.cli.Execute(ctx, prompt, executionOptionsFromHandoff(handoff))
 	if err != nil {
 		return types.AgentResponse{}, err
 	}

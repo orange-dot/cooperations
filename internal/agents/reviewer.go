@@ -29,12 +29,12 @@ Structure your review as:
 3. Suggestions (improvements)
 4. Verdict: APPROVED or CHANGES_NEEDED`
 
-// ReviewerAgent handles code review using Claude CLI.
+// ReviewerAgent handles code review through Codex CLI.
 type ReviewerAgent struct {
 	cli adapters.CLI
 }
 
-// NewReviewerAgent creates a new Reviewer agent with Claude CLI.
+// NewReviewerAgent creates a new Reviewer agent.
 func NewReviewerAgent(cli adapters.CLI) *ReviewerAgent {
 	return &ReviewerAgent{cli: cli}
 }
@@ -48,9 +48,12 @@ func (a *ReviewerAgent) Role() types.Role {
 func (a *ReviewerAgent) Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error) {
 	start := time.Now()
 
-	prompt := buildClaudePrompt(reviewerSystemPrompt, handoff)
+	prompt, err := buildRolePrompt(reviewerSystemPrompt, handoff)
+	if err != nil {
+		return types.AgentResponse{}, err
+	}
 
-	resp, err := a.cli.Execute(ctx, prompt)
+	resp, err := a.cli.Execute(ctx, prompt, executionOptionsFromHandoff(handoff))
 	if err != nil {
 		return types.AgentResponse{}, err
 	}

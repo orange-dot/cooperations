@@ -189,6 +189,8 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 		Requirements:    []string{},
 		Constraints:     []string{},
 		FilesInScope:    []string{},
+		Sandbox:         task.Sandbox,
+		Capabilities:    append([]string(nil), task.Capabilities...),
 	}
 	artifacts := types.HArtifacts{}
 
@@ -339,17 +341,20 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 		}
 
 		// Update handoff with execution metadata
-		modelProvider, modelName, profileName := o.modelInfoForRole(state.CurrentRole)
+		modelProvider, modelName, profileName, modelEffort := o.modelInfoForRole(state.CurrentRole)
 		rvrTaskType := o.roleTaskTypes[state.CurrentRole]
 		handoff.Metadata = types.HMetadata{
 			TokensUsed:   response.TokensUsed,
 			Model:        modelProvider,
 			ModelName:    modelName,
 			ModelProfile: profileName,
+			ModelEffort:  modelEffort,
 			DurationMS:   response.DurationMS,
 			Confidence:   response.Confidence,
 			Uncertainty:  response.Uncertainty,
 			RVRTaskType:  rvrTaskType,
+			Sandbox:      handoffCtx.Sandbox,
+			Capabilities: append([]string(nil), handoffCtx.Capabilities...),
 		}
 
 		// Merge artifacts
@@ -545,22 +550,22 @@ func roleToLabel(role types.Role) string {
 	}
 }
 
-// modelInfoForRole returns provider, model name, and profile for a role.
-func (o *Orchestrator) modelInfoForRole(role types.Role) (string, string, string) {
+// modelInfoForRole returns provider, model name, profile, and effort for a role.
+func (o *Orchestrator) modelInfoForRole(role types.Role) (string, string, string, string) {
 	profileName := o.roleProfiles[role]
 	profile, ok := o.modelProfiles[profileName]
 	if !ok {
-		return string(types.ModelClaudeCLI), "", profileName
+		return string(types.ModelCodexCLI), "", profileName, ""
 	}
 	provider := normalizeProvider(profile.Provider)
 	if provider == "" {
-		provider = string(types.ModelClaudeCLI)
+		provider = string(types.ModelCodexCLI)
 	}
 	switch provider {
 	case "codex-cli":
-		return provider, profile.Codex.Model, profileName
+		return provider, profile.Codex.Model, profileName, profile.Codex.ModelReasoningEffort
 	default:
-		return provider, profile.Claude.Model, profileName
+		return provider, profile.Claude.Model, profileName, ""
 	}
 }
 

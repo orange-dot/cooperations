@@ -22,6 +22,7 @@ import (
 	"cooperations/internal/gui/widgets"
 	"cooperations/internal/orchestrator"
 	"cooperations/internal/tui/stream"
+	"cooperations/internal/types"
 )
 
 // App is the main GUI application for the Cooperations workflow.
@@ -65,12 +66,17 @@ func NewApp() *App {
 
 // Run starts the GUI application with the given task description.
 func (a *App) Run(task string) error {
-	return a.RunWithDemo(task, true) // Default to demo mode
+	return a.RunTaskWithDemo(types.TaskRequest{Description: task}, true) // Default to demo mode
 }
 
 // RunWithDemo starts the GUI with optional demo/stub progress.
 func (a *App) RunWithDemo(task string, demo bool) error {
-	a.state.SetTaskDescription(task)
+	return a.RunTaskWithDemo(types.TaskRequest{Description: task}, demo)
+}
+
+// RunTaskWithDemo starts the GUI with an explicit task request.
+func (a *App) RunTaskWithDemo(task types.TaskRequest, demo bool) error {
+	a.state.SetTaskDescription(task.Description)
 	a.state.SetTaskInProgress(true)
 
 	// Initialize with default workflow steps
@@ -108,7 +114,7 @@ func (a *App) RunWithDemo(task string, demo bool) error {
 
 	// Start workflow execution
 	if demo {
-		go a.runDemoProgress(ctx, ws, task)
+		go a.runDemoProgress(ctx, ws, task.Description)
 	} else {
 		go a.runRealWorkflow(ctx, ws, task)
 	}
@@ -413,7 +419,7 @@ func (a *App) updatePanelData(snap *StateSnapshot) {
 }
 
 // runRealWorkflow executes the actual orchestrator workflow with stream events.
-func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, task string) {
+func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, task types.TaskRequest) {
 	// Create orchestrator with stream
 	config := orchestrator.DefaultWorkflowConfig()
 	orch, err := orchestrator.NewWithStream(config, ws)
@@ -426,7 +432,7 @@ func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, ta
 	}
 
 	// Run the workflow
-	result, err := orch.Run(ctx, task)
+	result, err := orch.RunTask(ctx, task)
 	if err != nil {
 		select {
 		case ws.Error <- err:

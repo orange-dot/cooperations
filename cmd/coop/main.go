@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"cooperations/internal/gui"
@@ -15,6 +16,7 @@ import (
 	"cooperations/internal/tui"
 	"cooperations/internal/tui/demo"
 	"cooperations/internal/tui/stream"
+	"cooperations/internal/types"
 
 	"github.com/joho/godotenv"
 	"github.com/spf13/cobra"
@@ -26,6 +28,9 @@ var (
 	maxCycles    int
 	workflowType string
 	outputFile   string
+	taskFile     string
+	sandboxMode  string
+	capabilities []string
 )
 
 func main() {
@@ -48,9 +53,9 @@ func main() {
 
 	// Run command
 	runCmd := &cobra.Command{
-		Use:   "run <task>",
+		Use:   "run [task]",
 		Short: "Execute a task through the mob programming workflow",
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE:  runTask,
 	}
 	runCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show detailed output")
@@ -58,6 +63,9 @@ func main() {
 	runCmd.Flags().IntVar(&maxCycles, "max-cycles", 0, "Override max review cycles")
 	runCmd.Flags().StringVar(&workflowType, "workflow", "", "Force workflow type (feature, bugfix, review)")
 	runCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Write generated code to file")
+	runCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	runCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
+	runCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
 	// Status command
 	statusCmd := &cobra.Command{
@@ -78,14 +86,17 @@ func main() {
 
 	// GUI command
 	guiCmd := &cobra.Command{
-		Use:   "gui <task>",
+		Use:   "gui [task]",
 		Short: "Launch the graphical interface for a task",
 		Long:  "Opens the exploratory Gio-based GUI for interactive workflow playback and review.",
-		Args:  cobra.ExactArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE:  runGUI,
 	}
 	var guiDemoMode bool
 	guiCmd.Flags().BoolVar(&guiDemoMode, "demo", false, "Run in demo mode with stub progress")
+	guiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	guiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
+	guiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
 	// TUI command
 	tuiCmd := &cobra.Command{
@@ -97,6 +108,9 @@ func main() {
 	}
 	var tuiDemoMode bool
 	tuiCmd.Flags().BoolVar(&tuiDemoMode, "demo", false, "Run in demo mode with simulated workflow")
+	tuiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	tuiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
+	tuiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
 	rootCmd.AddCommand(runCmd, statusCmd, historyCmd, guiCmd, tuiCmd)
 
@@ -106,21 +120,14 @@ func main() {
 }
 
 func runTask(cmd *cobra.Command, args []string) error {
-	task := args[0]
+	req, err := buildTaskRequest(cmd, args)
+	if err != nil {
+		return err
+	}
 
 	// Get max cycles from env or flag
-	cycles := 2
-	if envCycles := os.Getenv("MAX_REVIEW_CYCLES"); envCycles != "" {
-		if c, err := strconv.Atoi(envCycles); err == nil {
-			cycles = c
-		}
-	}
-	if maxCycles > 0 {
-		cycles = maxCycles
-	}
-
 	config := orchestrator.WorkflowConfig{
-		MaxReviewCycles: cycles,
+		MaxReviewCycles: currentMaxCycles(),
 	}
 
 	orch, err := orchestrator.New(config)
@@ -130,7 +137,7 @@ func runTask(cmd *cobra.Command, args []string) error {
 
 	// Dry run mode
 	if dryRun {
-		role, confidence := orch.DryRun(task)
+		role, confidence := orch.DryRun(req.Description)
 		fmt.Printf("[DRY-RUN] Task would be routed to: %s (confidence: %.0f%%)\n", role, confidence*100)
 		return nil
 	}
@@ -149,8 +156,8 @@ func runTask(cmd *cobra.Command, args []string) error {
 	}()
 
 	// Run the task
-	fmt.Printf("[START] Running task: %s\n", truncate(task, 60))
-	result, err := orch.Run(ctx, task)
+	fmt.Printf("[START] Running task: %s\n", truncate(req.Description, 60))
+	result, err := orch.RunTask(ctx, req)
 	if err != nil {
 		return fmt.Errorf("run task: %w", err)
 	}
@@ -233,7 +240,7 @@ func showStatus(cmd *cobra.Command, args []string) error {
 			return nil
 		}
 		task := tasks[len(tasks)-1]
-		printTaskInfo(task.ID, task.Status, task.CreatedAt, task.Description)
+		printTaskInfo(task)
 		return nil
 	}
 
@@ -242,7 +249,7 @@ func showStatus(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	printTaskInfo(task.ID, task.Status, task.CreatedAt, task.Description)
+	printTaskInfo(*task)
 
 	// Show handoffs
 	handoffs, err := orch.GetHandoffs(args[0])
@@ -252,7 +259,18 @@ func showStatus(cmd *cobra.Command, args []string) error {
 	if len(handoffs) > 0 {
 		fmt.Printf("\nHandoffs: %d\n", len(handoffs))
 		for i, h := range handoffs {
-			fmt.Printf("  %d. %s -> %s (%s, %d tokens)\n", i+1, h.FromRole, h.ToRole, h.Metadata.Model, h.Metadata.TokensUsed)
+			modelName := h.Metadata.ModelName
+			if modelName == "" {
+				modelName = h.Metadata.Model
+			}
+			fmt.Printf("  %d. %s -> %s (%s", i+1, h.FromRole, h.ToRole, modelName)
+			if h.Metadata.ModelEffort != "" {
+				fmt.Printf(", effort=%s", h.Metadata.ModelEffort)
+			}
+			if h.Metadata.Sandbox != "" {
+				fmt.Printf(", sandbox=%s", h.Metadata.Sandbox)
+			}
+			fmt.Printf(", %d tokens)\n", h.Metadata.TokensUsed)
 		}
 	}
 
@@ -285,18 +303,28 @@ func showHistory(cmd *cobra.Command, args []string) error {
 	fmt.Printf("Recent tasks (showing %d of %d):\n\n", min(limit, len(tasks)), len(tasks))
 	for i := start; i < len(tasks); i++ {
 		t := tasks[i]
-		fmt.Printf("  %s  [%s]  %s\n", t.ID, t.Status, truncate(t.Description, 50))
+		fmt.Printf("  %s  [%s]  %s", t.ID, t.Status, truncate(t.Description, 50))
+		if t.Sandbox != "" {
+			fmt.Printf("  sandbox=%s", t.Sandbox)
+		}
+		if len(t.Capabilities) > 0 {
+			fmt.Printf("  capabilities=%s", strings.Join(t.Capabilities, ","))
+		}
+		fmt.Println()
 	}
 
 	return nil
 }
 
 func runGUI(cmd *cobra.Command, args []string) error {
-	task := args[0]
 	demo, _ := cmd.Flags().GetBool("demo")
+	req, err := buildTaskRequest(cmd, args)
+	if err != nil {
+		return err
+	}
 
 	app := gui.NewApp()
-	return app.RunWithDemo(task, demo)
+	return app.RunTaskWithDemo(req, demo)
 }
 
 func runTUI(cmd *cobra.Command, args []string) error {
@@ -309,27 +337,22 @@ func runTUI(cmd *cobra.Command, args []string) error {
 	if demoMode {
 		// Run demo mode with simulated events
 		go demo.Run(workflowStream)
-	} else if len(args) > 0 {
+	} else {
 		// Run actual workflow with TUI
-		task := args[0]
-		go runTUIWorkflow(workflowStream, task)
+		req, err := buildTaskRequest(cmd, args)
+		if err != nil {
+			return err
+		}
+		go runTUIWorkflow(workflowStream, req)
 	}
 
 	// Start TUI
 	return tui.Run(workflowStream)
 }
 
-func runTUIWorkflow(s *stream.WorkflowStream, task string) {
-	// Get max cycles from env
-	cycles := 2
-	if envCycles := os.Getenv("MAX_REVIEW_CYCLES"); envCycles != "" {
-		if c, err := strconv.Atoi(envCycles); err == nil {
-			cycles = c
-		}
-	}
-
+func runTUIWorkflow(s *stream.WorkflowStream, req types.TaskRequest) {
 	config := orchestrator.WorkflowConfig{
-		MaxReviewCycles: cycles,
+		MaxReviewCycles: currentMaxCycles(),
 	}
 
 	orch, err := orchestrator.New(config)
@@ -344,11 +367,11 @@ func runTUIWorkflow(s *stream.WorkflowStream, task string) {
 	s.SendProgress(stream.ProgressUpdate{
 		Percent: 0,
 		Stage:   "Starting",
-		Message: "Running task: " + task,
+		Message: "Running task: " + req.Description,
 	})
 
 	// Run the workflow
-	result, err := orch.Run(ctx, task)
+	result, err := orch.RunTask(ctx, req)
 	if err != nil {
 		s.SendError(err)
 		return
@@ -369,11 +392,58 @@ func runTUIWorkflow(s *stream.WorkflowStream, task string) {
 	s.SignalDone()
 }
 
-func printTaskInfo(id, status, createdAt, description string) {
-	fmt.Printf("Task: %s\n", id)
-	fmt.Printf("Status: %s\n", status)
-	fmt.Printf("Created: %s\n", createdAt)
-	fmt.Printf("Description: %s\n", description)
+func printTaskInfo(task types.Task) {
+	fmt.Printf("Task: %s\n", task.ID)
+	fmt.Printf("Status: %s\n", task.Status)
+	fmt.Printf("Created: %s\n", task.CreatedAt)
+	fmt.Printf("Description: %s\n", task.Description)
+	if task.Sandbox != "" {
+		fmt.Printf("Sandbox: %s\n", task.Sandbox)
+	}
+	if len(task.Capabilities) > 0 {
+		fmt.Printf("Capabilities: %s\n", strings.Join(task.Capabilities, ", "))
+	}
+}
+
+func buildTaskRequest(cmd *cobra.Command, args []string) (types.TaskRequest, error) {
+	var req types.TaskRequest
+	var err error
+
+	if taskFile != "" {
+		req, err = orchestrator.LoadTaskRequestFile(taskFile)
+		if err != nil {
+			return types.TaskRequest{}, err
+		}
+	}
+
+	if len(args) > 0 {
+		req.Description = args[0]
+	}
+	if strings.TrimSpace(req.Description) == "" {
+		return types.TaskRequest{}, fmt.Errorf("task description is required")
+	}
+
+	if strings.TrimSpace(sandboxMode) != "" {
+		req.Sandbox = types.SandboxMode(sandboxMode)
+	}
+	if len(capabilities) > 0 {
+		req.Capabilities = append([]string(nil), capabilities...)
+	}
+
+	return orchestrator.NormalizeTaskRequest(req)
+}
+
+func currentMaxCycles() int {
+	cycles := 2
+	if envCycles := os.Getenv("MAX_REVIEW_CYCLES"); envCycles != "" {
+		if c, err := strconv.Atoi(envCycles); err == nil {
+			cycles = c
+		}
+	}
+	if maxCycles > 0 {
+		cycles = maxCycles
+	}
+	return cycles
 }
 
 func truncate(s string, maxLen int) string {

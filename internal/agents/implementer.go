@@ -28,9 +28,12 @@ func (a *ImplementerAgent) Role() types.Role {
 func (a *ImplementerAgent) Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error) {
 	start := time.Now()
 
-	prompt := buildCodexPrompt(handoff)
+	prompt, err := buildCodexPrompt(handoff)
+	if err != nil {
+		return types.AgentResponse{}, err
+	}
 
-	resp, err := a.cli.Execute(ctx, prompt)
+	resp, err := a.cli.Execute(ctx, prompt, executionOptionsFromHandoff(handoff))
 	if err != nil {
 		return types.AgentResponse{}, err
 	}

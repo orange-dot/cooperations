@@ -7,8 +7,10 @@ This document is the source of truth for what Cooperations currently implements 
 - CLI commands: `run`, `status`, `history`
 - Dry-run routing without requiring model CLIs
 - Heuristic role routing for `architect`, `implementer`, `reviewer`, and `navigator`
-- Local task, handoff, and artifact persistence
-- Claude CLI and Codex CLI adapters
+- Per-task sandbox contract for real runs
+- Optional task-scoped capability references for plugins and skills
+- Local task, handoff, and artifact persistence with sandbox/capability metadata
+- Codex CLI as the default runtime adapter on Linux/bash
 - Shared workflow event model used by the orchestrator and interfaces
 
 ## Secondary Interfaces
@@ -29,5 +31,7 @@ This document is the source of truth for what Cooperations currently implements 
 - Confidence-driven control flow in the default runtime
 - Wired RVR execution in the default runtime path
 - Benchmark automation or reproducible performance evaluation pipeline
+- OpenAI API integration or SDK-based provider runtime
+- Implicit sandbox defaults for real tasks
 - Production-readiness claims for the GUI or research layers
 - Default builds that assume desktop GUI system libraries are present
