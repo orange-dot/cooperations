@@ -170,7 +170,7 @@ var endFilePattern = regexp.MustCompile(`(?i)^END_FILE\s*$`)
 // sanitizeCodexOutput extracts code from fenced blocks and strips trailing NEXT lines.
 func sanitizeCodexOutput(content string) string {
 	if code, ok := extractFirstCodeBlock(content); ok {
-		return strings.TrimSpace(code)
+		return strings.TrimSpace(stripNarrativeEnvelope(code))
 	}
 
 	trimmed := strings.TrimSpace(content)
@@ -183,7 +183,7 @@ func sanitizeCodexOutput(content string) string {
 		lines = lines[:len(lines)-1]
 	}
 
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	return strings.TrimSpace(stripNarrativeEnvelope(strings.Join(lines, "\n")))
 }
 
 type fileBlock struct {
