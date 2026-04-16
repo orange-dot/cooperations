@@ -67,7 +67,7 @@ func NewWorkflowStream() *WorkflowStream {
 
 		Session: make(chan SessionEvent, 5),
 
-		Done:       make(chan struct{}),
+		Done:       make(chan struct{}, 1),
 		Error:      make(chan error, 1),
 		Pause:      make(chan bool, 1),
 		Control:    make(chan ControlEvent, 10),

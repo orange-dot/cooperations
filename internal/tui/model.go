@@ -23,6 +23,8 @@ const (
 	ViewModeFocus
 	ViewModeHelp
 	ViewModeZen
+	ViewModeCompletion
+	ViewModeError
 )
 
 // WorkflowState represents the current workflow state.
@@ -73,14 +75,21 @@ type Model struct {
 	Focus     *views.FocusView
 	Help      *views.HelpView
 	Zen       *views.ZenView
+	Result    *views.ResultView
 
 	// Workflow state
 	WorkflowState     WorkflowState
 	CurrentAgent      string
 	CurrentTask       string
+	TaskDescription   string
+	CurrentTaskID     string
+	CurrentPhase      string
+	CurrentAction     string
+	LastWorkflowEvent string
 	TotalSteps        int
 	CompletedSteps    int
 	WorkflowStepIndex map[string]int
+	ResultData        *views.ResultData
 
 	// Stream for receiving updates
 	Stream *stream.WorkflowStream
@@ -159,6 +168,7 @@ func NewModelWithTask(workflowStream *stream.WorkflowStream, task string) Model 
 		model.SessionID = current.ID
 		model.SessionName = current.Name
 		model.CurrentTask = task
+		model.TaskDescription = task
 	}
 
 	return model
@@ -175,9 +185,11 @@ func (m *Model) Initialize(width, height int) {
 	m.Focus = views.NewFocusView(width, height)
 	m.Help = views.NewHelpView(width, height)
 	m.Zen = views.NewZenView(width, height)
+	m.Result = views.NewResultView(width, height)
 
 	// Set initial view mode
 	m.ViewMode = ViewModeDashboard
+	m.SyncLiveContext()
 
 	if m.SessionInitErr != nil {
 		m.ShowToast(fmt.Sprintf("Session init failed: %v", m.SessionInitErr), widgets.ToastLevelWarning)
@@ -200,6 +212,9 @@ func (m *Model) Resize(width, height int) {
 	}
 	if m.Zen != nil {
 		m.Zen.Resize(width, height)
+	}
+	if m.Result != nil {
+		m.Result.Resize(width, height)
 	}
 }
 
@@ -245,6 +260,7 @@ func (m *Model) SetWorkflowState(state WorkflowState) {
 func (m *Model) SetCurrentAgent(role, task string) {
 	m.CurrentAgent = role
 	m.CurrentTask = task
+	m.CurrentAction = task
 
 	if m.Dashboard != nil {
 		m.Dashboard.AgentPanel.SetStatus(role, widgets.AgentWorking, task)
@@ -270,6 +286,7 @@ func (m *Model) ClearCurrentAgent(role string, success bool) {
 	if m.CurrentAgent == role {
 		m.CurrentAgent = ""
 		m.CurrentTask = ""
+		m.CurrentAction = ""
 		if m.Focus != nil {
 			m.Focus.SetActiveAgent("")
 		}
@@ -499,6 +516,23 @@ func (m *Model) ShowToast(message string, level widgets.ToastLevel) {
 		default:
 			m.Dashboard.ToastStack.PushInfo(message)
 		}
+	}
+}
+
+// SyncLiveContext updates dashboard/focus views with the latest workflow narrative.
+func (m *Model) SyncLiveContext() {
+	if m.Dashboard != nil {
+		m.Dashboard.TaskLabel = m.TaskDescription
+		m.Dashboard.CurrentAgent = m.CurrentAgent
+		m.Dashboard.CurrentPhase = m.CurrentPhase
+		m.Dashboard.CurrentAction = m.CurrentAction
+		m.Dashboard.LastEvent = m.LastWorkflowEvent
+	}
+	if m.Focus != nil {
+		m.Focus.TaskLabel = m.TaskDescription
+		m.Focus.CurrentPhase = m.CurrentPhase
+		m.Focus.CurrentAction = m.CurrentAction
+		m.Focus.LastEvent = m.LastWorkflowEvent
 	}
 }
 
@@ -765,6 +799,11 @@ func (m *Model) jumpSearch(delta int) {
 func (m *Model) resetForReplay() {
 	m.CurrentAgent = ""
 	m.CurrentTask = ""
+	m.CurrentTaskID = ""
+	m.CurrentPhase = ""
+	m.CurrentAction = ""
+	m.LastWorkflowEvent = ""
+	m.ResultData = nil
 	m.TotalSteps = 0
 	m.CompletedSteps = 0
 	m.WorkflowStepIndex = nil
@@ -787,6 +826,10 @@ func (m *Model) resetForReplay() {
 		m.Dashboard.ProgressBar.Label = ""
 		m.Dashboard.ShowProgress = false
 	}
+	if m.Result != nil {
+		m.Result.SetResult(views.ResultData{})
+	}
+	m.SyncLiveContext()
 
 	if m.Focus != nil {
 		m.Focus.StreamingText.Clear()

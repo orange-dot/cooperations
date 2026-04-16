@@ -1,5 +1,7 @@
 # UI Strategy: Human-in-the-Mob
 
+> Status note: This is a UI strategy document. It captures design direction, not current runtime guarantees. See [STATUS.md](STATUS.md).
+
 **Date:** 2026-01-30
 **Status:** Proposed
 **Updated:** 2026-01-30 - Changed from TUI to Full GUI (Gio)

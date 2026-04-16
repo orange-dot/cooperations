@@ -11,11 +11,11 @@ import (
 
 // ImplementerAgent handles code implementation using Codex CLI with full agentic access.
 type ImplementerAgent struct {
-	cli *adapters.CodexCLI
+	cli adapters.CLI
 }
 
 // NewImplementerAgent creates a new Implementer agent with Codex CLI.
-func NewImplementerAgent(cli *adapters.CodexCLI) *ImplementerAgent {
+func NewImplementerAgent(cli adapters.CLI) *ImplementerAgent {
 	return &ImplementerAgent{cli: cli}
 }
 
@@ -28,9 +28,12 @@ func (a *ImplementerAgent) Role() types.Role {
 func (a *ImplementerAgent) Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error) {
 	start := time.Now()
 
-	prompt := buildCodexPrompt(handoff)
+	prompt, err := buildCodexPrompt(handoff)
+	if err != nil {
+		return types.AgentResponse{}, err
+	}
 
-	resp, err := a.cli.Execute(ctx, prompt)
+	resp, err := a.cli.Execute(ctx, prompt, executionOptionsFromHandoff(handoff))
 	if err != nil {
 		return types.AgentResponse{}, err
 	}

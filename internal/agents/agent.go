@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"cooperations/internal/capabilities"
 	"cooperations/internal/types"
 )
 
@@ -18,14 +19,17 @@ type Agent interface {
 	Execute(ctx context.Context, handoff types.Handoff) (types.AgentResponse, error)
 }
 
-// buildClaudePrompt constructs a full prompt for Claude CLI agents.
-// Includes system prompt, artifacts, and task.
-func buildClaudePrompt(systemPrompt string, handoff types.Handoff) string {
+// buildRolePrompt constructs a full prompt for role-driven Codex CLI agents.
+func buildRolePrompt(systemPrompt string, handoff types.Handoff) (string, error) {
 	var b strings.Builder
 
 	// System prompt
 	b.WriteString(systemPrompt)
 	b.WriteString("\n\n")
+
+	if err := appendRuntimeContract(&b, handoff); err != nil {
+		return "", err
+	}
 
 	// Previous artifacts
 	if handoff.Artifacts.DesignDoc != "" {
@@ -77,13 +81,19 @@ func buildClaudePrompt(systemPrompt string, handoff types.Handoff) string {
 	// Instruction for next step
 	b.WriteString("After completing, indicate the next step with: NEXT: <role> (architect/implementer/reviewer/navigator) or NEXT: done")
 
-	return b.String()
+	return b.String(), nil
 }
 
 // buildCodexPrompt constructs a direct prompt for Codex CLI.
 // Keep it simple - Codex works best with clear, direct instructions.
-func buildCodexPrompt(handoff types.Handoff) string {
+func buildCodexPrompt(handoff types.Handoff) (string, error) {
 	var b strings.Builder
+
+	b.WriteString("You are running in Codex CLI on Linux with bash as the default shell.\n")
+	if err := appendRuntimeContract(&b, handoff); err != nil {
+		return "", err
+	}
+	b.WriteString("\n")
 
 	// Direct task - no preamble
 	b.WriteString(handoff.Context.TaskDescription)
@@ -101,17 +111,56 @@ func buildCodexPrompt(handoff types.Handoff) string {
 	}
 
 	// Instructions for Codex CLI
-	b.WriteString("\n\nYou are running in Codex CLI with write access to this repo.")
+	b.WriteString("\n\nOperate directly against this repository within the declared sandbox.")
 	b.WriteString("\nMake the required changes directly in the workspace (create/modify files).")
 	b.WriteString("\nIf the task mentions a file path, your response will be written to that path.")
 	b.WriteString("\nIf you need to change multiple files, output them in this exact format:")
 	b.WriteString("\nFILE: path/to/file.ext\n<full file contents>\nEND_FILE")
 	b.WriteString("\n(repeat for each file). If only one file, output just the full file contents.")
 	b.WriteString("\nIf you need to signal completion, add a final line: NEXT: done")
-	b.WriteString("\nDo not mention sandbox or limitations.")
+	b.WriteString("\nRespect the sandbox exactly as declared in the runtime contract.")
 	b.WriteString("\nNo markdown fences, no explanations, no extra text.")
 
-	return b.String()
+	return b.String(), nil
+}
+
+func appendRuntimeContract(b *strings.Builder, handoff types.Handoff) error {
+	b.WriteString("## Runtime Contract\n")
+	b.WriteString("- Runtime: Codex CLI\n")
+	b.WriteString("- Host OS: Linux\n")
+	b.WriteString("- Shell: bash\n")
+	if sandbox := strings.TrimSpace(handoff.Context.Sandbox); sandbox != "" {
+		b.WriteString("- Sandbox: ")
+		b.WriteString(sandbox)
+		b.WriteString("\n")
+	}
+
+	if len(handoff.Context.Capabilities) == 0 {
+		b.WriteString("- Activated capabilities: none\n\n")
+		return nil
+	}
+
+	b.WriteString("- Activated capabilities:\n")
+	for _, capability := range handoff.Context.Capabilities {
+		b.WriteString("  - ")
+		b.WriteString(capability)
+		b.WriteString("\n")
+	}
+	b.WriteString("\n## Capability Instructions\n")
+	section, err := capabilities.ResolvePromptSection(handoff.Context.Capabilities)
+	if err != nil {
+		return err
+	}
+	b.WriteString(section)
+	b.WriteString("\n\n")
+	return nil
+}
+
+func executionOptionsFromHandoff(handoff types.Handoff) types.ExecutionOptions {
+	return types.ExecutionOptions{
+		Sandbox:      types.SandboxMode(strings.TrimSpace(handoff.Context.Sandbox)),
+		Capabilities: append([]string(nil), handoff.Context.Capabilities...),
+	}
 }
 
 var nextLinePattern = regexp.MustCompile(`(?i)^NEXT:\s*(architect|implementer|reviewer|navigator|done|user)\s*$`)
@@ -121,7 +170,7 @@ var endFilePattern = regexp.MustCompile(`(?i)^END_FILE\s*$`)
 // sanitizeCodexOutput extracts code from fenced blocks and strips trailing NEXT lines.
 func sanitizeCodexOutput(content string) string {
 	if code, ok := extractFirstCodeBlock(content); ok {
-		return strings.TrimSpace(code)
+		return strings.TrimSpace(stripNarrativeEnvelope(code))
 	}
 
 	trimmed := strings.TrimSpace(content)
@@ -134,7 +183,7 @@ func sanitizeCodexOutput(content string) string {
 		lines = lines[:len(lines)-1]
 	}
 
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	return strings.TrimSpace(stripNarrativeEnvelope(strings.Join(lines, "\n")))
 }
 
 type fileBlock struct {

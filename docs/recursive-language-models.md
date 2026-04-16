@@ -1,5 +1,7 @@
 # Recursive Language Models (RLMs)
 
+> Status note: This is research/reference material for future directions. It does not describe the current default runtime. See [STATUS.md](STATUS.md).
+
 > Based on MIT CSAIL paper: "Recursive Language Models" (arXiv:2512.24601v2)
 > Authors: MIT CSAIL research team
 > Models tested: GPT-5, Qwen3-Coder-480B-A35B

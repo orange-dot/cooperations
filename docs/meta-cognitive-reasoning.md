@@ -1,5 +1,7 @@
 # Meta-Cognitive Reasoning Technique
 
+> Status note: This is experimental reference material. It is not wired into the default runtime contract. See [STATUS.md](STATUS.md).
+
 ## Overview
 
 Meta-Cognitive Reasoning is a prompting technique based on MIT CSAIL's "Recursive Language Models" research. The technique dramatically improves AI accuracy by having the model recursively verify its own reasoning instead of answering in a single pass.

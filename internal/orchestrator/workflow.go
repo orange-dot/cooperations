@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"cooperations/internal/agents"
 	ctx "cooperations/internal/context"
 	"cooperations/internal/logging"
 	"cooperations/internal/tui/stream"
@@ -189,6 +190,8 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 		Requirements:    []string{},
 		Constraints:     []string{},
 		FilesInScope:    []string{},
+		Sandbox:         task.Sandbox,
+		Capabilities:    append([]string(nil), task.Capabilities...),
 	}
 	artifacts := types.HArtifacts{}
 
@@ -339,17 +342,20 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 		}
 
 		// Update handoff with execution metadata
-		modelProvider, modelName, profileName := o.modelInfoForRole(state.CurrentRole)
+		modelProvider, modelName, profileName, modelEffort := o.modelInfoForRole(state.CurrentRole)
 		rvrTaskType := o.roleTaskTypes[state.CurrentRole]
 		handoff.Metadata = types.HMetadata{
 			TokensUsed:   response.TokensUsed,
 			Model:        modelProvider,
 			ModelName:    modelName,
 			ModelProfile: profileName,
+			ModelEffort:  modelEffort,
 			DurationMS:   response.DurationMS,
 			Confidence:   response.Confidence,
 			Uncertainty:  response.Uncertainty,
 			RVRTaskType:  rvrTaskType,
+			Sandbox:      handoffCtx.Sandbox,
+			Capabilities: append([]string(nil), handoffCtx.Capabilities...),
 		}
 
 		// Merge artifacts
@@ -360,16 +366,39 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 
 		// Save artifacts to generated folder
 		if state.CurrentRole == types.RoleImplementer {
+			targetPath := extractTargetPath(task.Description)
+			var targetContent string
+			var targetContentErr error
+			if targetPath != "" {
+				targetContent, targetContentErr = agents.SanitizeTargetFileOutput(response.Content, targetPath)
+				if targetContentErr != nil {
+					if path, err := o.saveRawOutputArtifact(task.ID, response.Content); err != nil {
+						logging.Error("failed to save raw output artifact", err, "task_id", task.ID)
+					} else {
+						logging.Info("saved raw output artifact", "path", path)
+					}
+
+					if sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						return o.abortWorkflow(task, state.Handoffs, fmt.Errorf("unsafe target file content for %s: %w", targetPath, targetContentErr))
+					}
+
+					logging.Info("skipped target file write due to unsafe content", "task_id", task.ID, "path", targetPath, "sandbox", handoffCtx.Sandbox, "reason", targetContentErr.Error())
+				}
+			}
+
 			files := extractFiles(response.Artifacts)
 			if len(files) > 0 {
+				matchedTarget := targetPath == ""
 				for rawPath, content := range files {
 					cleanPath := cleanRelativePath(rawPath)
 					if cleanPath == "" {
 						logging.Error("invalid file path in response", nil, "task_id", task.ID, "path", rawPath)
 						continue
 					}
+					if targetPath != "" && cleanPath == targetPath {
+						matchedTarget = true
+					}
 
-					oldContent, existed := readFileIfExists(cleanPath)
 					path, err := o.store.SaveGeneratedCode(task.ID, cleanPath, content)
 					if err != nil {
 						logging.Error("failed to save code artifact", err, "task_id", task.ID)
@@ -378,6 +407,12 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 						o.emitCode(cleanPath, content, detectLanguage(cleanPath))
 					}
 
+					if !sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						logging.Info("skipped workspace write due to sandbox", "task_id", task.ID, "path", cleanPath, "sandbox", handoffCtx.Sandbox)
+						continue
+					}
+
+					oldContent, existed := readFileIfExists(cleanPath)
 					if err := writeWorkspaceFile(cleanPath, content); err != nil {
 						logging.Error("failed to write task output", err, "task_id", task.ID, "path", cleanPath)
 					} else {
@@ -392,6 +427,20 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 						}
 					}
 				}
+
+				if targetPath != "" && !matchedTarget {
+					if path, err := o.saveRawOutputArtifact(task.ID, response.Content); err != nil {
+						logging.Error("failed to save raw output artifact", err, "task_id", task.ID)
+					} else {
+						logging.Info("saved raw output artifact", "path", path)
+					}
+
+					if sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						return o.abortWorkflow(task, state.Handoffs, fmt.Errorf("structured file output did not include required target path %s", targetPath))
+					}
+
+					logging.Info("skipped target file write because structured output did not include target path", "task_id", task.ID, "path", targetPath, "sandbox", handoffCtx.Sandbox)
+				}
 			} else if artifacts.Code != "" {
 				path, err := o.store.SaveGeneratedCode(task.ID, "", artifacts.Code)
 				if err != nil {
@@ -401,20 +450,26 @@ func (o *Orchestrator) executeWorkflow(c context.Context, task types.Task, initi
 					o.emitCode(path, artifacts.Code, "go")
 				}
 
-				if targetPath := extractTargetPath(task.Description); targetPath != "" {
-					oldContent, existed := readFileIfExists(targetPath)
-					if err := writeWorkspaceFile(targetPath, artifacts.Code); err != nil {
-						logging.Error("failed to write task output", err, "task_id", task.ID, "path", targetPath)
+				if targetPath != "" {
+					if !sandboxAllowsWorkspaceWrite(handoffCtx.Sandbox) {
+						logging.Info("skipped workspace write due to sandbox", "task_id", task.ID, "path", targetPath, "sandbox", handoffCtx.Sandbox)
+					} else if targetContentErr != nil {
+						// Error already handled above for write-capable sandboxes.
 					} else {
-						logging.Info("wrote task output", "path", targetPath)
-						o.emitCode(targetPath, artifacts.Code, detectLanguage(targetPath))
-						if oldContent != artifacts.Code {
-							action := "add"
-							if existed {
-								action = "modify"
+						oldContent, existed := readFileIfExists(targetPath)
+						if err := writeWorkspaceFile(targetPath, targetContent); err != nil {
+							logging.Error("failed to write task output", err, "task_id", task.ID, "path", targetPath)
+						} else {
+							logging.Info("wrote task output", "path", targetPath)
+							o.emitCode(targetPath, targetContent, detectLanguage(targetPath))
+							if oldContent != targetContent {
+								action := "add"
+								if existed {
+									action = "modify"
+								}
+								o.emitFileTree(action, targetPath, false, int64(len(targetContent)))
+								o.emitDiff(targetPath, oldContent, targetContent, simpleDiffHunks(oldContent, targetContent))
 							}
-							o.emitFileTree(action, targetPath, false, int64(len(artifacts.Code)))
-							o.emitDiff(targetPath, oldContent, artifacts.Code, simpleDiffHunks(oldContent, artifacts.Code))
 						}
 					}
 				}
@@ -545,22 +600,22 @@ func roleToLabel(role types.Role) string {
 	}
 }
 
-// modelInfoForRole returns provider, model name, and profile for a role.
-func (o *Orchestrator) modelInfoForRole(role types.Role) (string, string, string) {
+// modelInfoForRole returns provider, model name, profile, and effort for a role.
+func (o *Orchestrator) modelInfoForRole(role types.Role) (string, string, string, string) {
 	profileName := o.roleProfiles[role]
 	profile, ok := o.modelProfiles[profileName]
 	if !ok {
-		return string(types.ModelClaudeCLI), "", profileName
+		return string(types.ModelCodexCLI), "", profileName, ""
 	}
 	provider := normalizeProvider(profile.Provider)
 	if provider == "" {
-		provider = string(types.ModelClaudeCLI)
+		provider = string(types.ModelCodexCLI)
 	}
 	switch provider {
 	case "codex-cli":
-		return provider, profile.Codex.Model, profileName
+		return provider, profile.Codex.Model, profileName, profile.Codex.ModelReasoningEffort
 	default:
-		return provider, profile.Claude.Model, profileName
+		return provider, profile.Claude.Model, profileName, ""
 	}
 }
 
@@ -825,4 +880,20 @@ func writeWorkspaceFile(relPath string, content string) error {
 	}
 
 	return nil
+}
+
+func sandboxAllowsWorkspaceWrite(sandbox string) bool {
+	switch types.SandboxMode(strings.TrimSpace(sandbox)) {
+	case types.SandboxWorkspaceWrite, types.SandboxDangerFullAccess:
+		return true
+	default:
+		return false
+	}
+}
+
+func (o *Orchestrator) saveRawOutputArtifact(taskID string, raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
+	}
+	return o.store.SaveGeneratedCode(taskID, "_debug/raw-output.txt", raw)
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"cooperations/internal/types"
@@ -141,13 +142,15 @@ func (s *Store) LoadHandoffs(taskID string) ([]types.Handoff, error) {
 	return handoffs, nil
 }
 
-// CreateTask creates a new task with the given description.
-func (s *Store) CreateTask(description string) (types.Task, error) {
+// CreateTask creates a new task from the runnable task request.
+func (s *Store) CreateTask(req types.TaskRequest) (types.Task, error) {
 	task := types.Task{
-		ID:          generateID(),
-		Description: description,
-		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
-		Status:      types.TaskStatusPending,
+		ID:           generateID(),
+		Description:  req.Description,
+		CreatedAt:    time.Now().UTC().Format(time.RFC3339),
+		Status:       types.TaskStatusPending,
+		Sandbox:      string(req.Sandbox),
+		Capabilities: append([]string(nil), req.Capabilities...),
 	}
 
 	if err := s.SaveTask(task); err != nil {
@@ -259,10 +262,13 @@ func (s *Store) SaveTaskSummary(taskID string, task types.Task, artifacts types.
 **Description:** %s
 **Created:** %s
 **Status:** %s
+**Sandbox:** %s
+
+**Capabilities:** %s
 
 ## Artifacts
 
-`, task.ID, task.Description, task.CreatedAt, task.Status)
+`, task.ID, task.Description, task.CreatedAt, task.Status, task.Sandbox, formatCapabilities(task.Capabilities))
 
 	if artifacts.DesignDoc != "" {
 		summary += "- [Design Document](design.md)\n"
@@ -283,4 +289,11 @@ func (s *Store) SaveTaskSummary(taskID string, task types.Task, artifacts types.
 	}
 
 	return path, nil
+}
+
+func formatCapabilities(refs []string) string {
+	if len(refs) == 0 {
+		return "none"
+	}
+	return strings.Join(refs, ", ")
 }

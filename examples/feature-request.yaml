@@ -1,0 +1,5 @@
+description: Add a user authentication endpoint with JWT tokens
+sandbox: workspace-write
+capabilities:
+  - skill:playwright
+  - plugin:authorial-player-models

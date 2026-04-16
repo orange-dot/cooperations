@@ -14,6 +14,13 @@ type DashboardView struct {
 	Width  int
 	Height int
 
+	// Live workflow narrative
+	TaskLabel     string
+	CurrentAgent  string
+	CurrentPhase  string
+	CurrentAction string
+	LastEvent     string
+
 	// Left panel - workflow and agents
 	WorkflowSteps *widgets.WorkflowSteps
 	AgentPanel    *widgets.AgentPanel
@@ -204,6 +211,10 @@ func (d *DashboardView) renderLeftPanel() string {
 	}
 	panelStyle = panelStyle.Width(width - 2).Height(height)
 
+	// Current status section
+	currentHeader := styles.SubHeaderStyle.Render("Current")
+	currentContent := d.renderCurrentStatus()
+
 	// Workflow section
 	workflowHeader := styles.SubHeaderStyle.Render("Workflow")
 	workflowContent := d.WorkflowSteps.View()
@@ -212,9 +223,35 @@ func (d *DashboardView) renderLeftPanel() string {
 	agentHeader := styles.SubHeaderStyle.Render("Agents")
 	agentContent := d.AgentPanel.View()
 
-	content := workflowHeader + "\n" + workflowContent + "\n\n" + agentHeader + "\n" + agentContent
+	content := currentHeader + "\n" + currentContent + "\n\n" +
+		workflowHeader + "\n" + workflowContent + "\n\n" +
+		agentHeader + "\n" + agentContent
 
 	return panelStyle.Render(content)
+}
+
+func (d *DashboardView) renderCurrentStatus() string {
+	var lines []string
+
+	if d.TaskLabel != "" {
+		lines = append(lines, styles.MutedStyle.Render("Task:")+" "+truncateInline(d.TaskLabel, d.Width/4-8))
+	}
+	if d.CurrentAgent != "" {
+		lines = append(lines, styles.MutedStyle.Render("Agent:")+" "+styles.AgentStyle(d.CurrentAgent).Render(d.CurrentAgent))
+	}
+	if d.CurrentPhase != "" {
+		lines = append(lines, styles.MutedStyle.Render("Phase:")+" "+d.CurrentPhase)
+	}
+	if d.CurrentAction != "" {
+		lines = append(lines, styles.MutedStyle.Render("Action:")+" "+truncateInline(d.CurrentAction, d.Width/4-10))
+	}
+	if d.LastEvent != "" {
+		lines = append(lines, styles.MutedStyle.Render("Last:")+" "+truncateInline(d.LastEvent, d.Width/4-8))
+	}
+	if len(lines) == 0 {
+		return styles.MutedStyle.Render("Waiting for workflow activity")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // renderCenterPanel renders the center panel.
@@ -326,4 +363,15 @@ func (d *DashboardView) renderFooter() string {
 	rightPad := padding - leftPad
 
 	return progress + strings.Repeat(" ", leftPad) + helpHint + strings.Repeat(" ", rightPad) + cost
+}
+
+func truncateInline(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if limit <= 0 || len(value) <= limit {
+		return value
+	}
+	if limit == 1 {
+		return "…"
+	}
+	return value[:limit-1] + "…"
 }

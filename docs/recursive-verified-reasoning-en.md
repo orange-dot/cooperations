@@ -1,5 +1,7 @@
 # Recursive Verified Reasoning (RVR)
 
+> Status note: This is a concept/reference document. RVR is not wired into the default runtime path today. See [STATUS.md](STATUS.md).
+
 > A hybrid approach combining REPL-based recursion with explicit verification and confidence scoring.
 
 ## Inspiration

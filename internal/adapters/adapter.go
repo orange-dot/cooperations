@@ -10,7 +10,7 @@ import (
 // CLI is the interface for CLI-based AI tool execution.
 type CLI interface {
 	// Execute runs the CLI with the given prompt and returns the response.
-	Execute(ctx context.Context, prompt string) (types.CLIResponse, error)
+	Execute(ctx context.Context, prompt string, opts types.ExecutionOptions) (types.CLIResponse, error)
 
 	// Name returns the CLI identifier.
 	Name() string

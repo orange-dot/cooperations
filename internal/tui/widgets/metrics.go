@@ -121,13 +121,13 @@ func (p MetricsPanel) View() string {
 
 // CostTracker tracks and displays cost information.
 type CostTracker struct {
-	TotalTokens    int
-	InputTokens    int
-	OutputTokens   int
-	EstimatedCost  float64
-	CostPerMToken  float64
-	SessionBudget  float64
-	Width          int
+	TotalTokens   int
+	InputTokens   int
+	OutputTokens  int
+	EstimatedCost float64
+	CostPerMToken float64
+	SessionBudget float64
+	Width         int
 }
 
 // NewCostTracker creates a new cost tracker.
@@ -143,6 +143,18 @@ func (c *CostTracker) Update(input, output int) {
 	c.InputTokens += input
 	c.OutputTokens += output
 	c.TotalTokens = c.InputTokens + c.OutputTokens
+	c.EstimatedCost = float64(c.TotalTokens) / 1_000_000 * c.CostPerMToken
+}
+
+// SetSnapshot replaces the tracked values with a live metrics snapshot.
+func (c *CostTracker) SetSnapshot(input, output int, cost float64) {
+	c.InputTokens = input
+	c.OutputTokens = output
+	c.TotalTokens = input + output
+	if cost > 0 {
+		c.EstimatedCost = cost
+		return
+	}
 	c.EstimatedCost = float64(c.TotalTokens) / 1_000_000 * c.CostPerMToken
 }
 
@@ -206,12 +218,12 @@ func formatNumber(n int) string {
 
 // AgentMetrics displays metrics for a specific agent.
 type AgentMetrics struct {
-	Role       string
-	Calls      int
-	Tokens     int
-	Duration   string
-	Success    int
-	Errors     int
+	Role     string
+	Calls    int
+	Tokens   int
+	Duration string
+	Success  int
+	Errors   int
 }
 
 // View renders agent metrics.

@@ -22,11 +22,27 @@ const (
 type ClaudeCLI struct {
 	binaryPath string
 	timeout    time.Duration
+	model      string
+}
+
+// ClaudeCLIConfig configures the local Claude CLI wrapper.
+type ClaudeCLIConfig struct {
+	BinaryPath string        `yaml:"binary_path"`
+	Timeout    time.Duration `yaml:"timeout"`
+	Model      string        `yaml:"model"`
 }
 
 // NewClaudeCLI creates a new Claude CLI executor.
 func NewClaudeCLI() (*ClaudeCLI, error) {
-	binaryPath := os.Getenv("CLAUDE_CLI_PATH")
+	return NewClaudeCLIWithConfig(ClaudeCLIConfig{})
+}
+
+// NewClaudeCLIWithConfig creates a new Claude CLI executor using explicit settings.
+func NewClaudeCLIWithConfig(cfg ClaudeCLIConfig) (*ClaudeCLI, error) {
+	binaryPath := cfg.BinaryPath
+	if binaryPath == "" {
+		binaryPath = os.Getenv("CLAUDE_CLI_PATH")
+	}
 	if binaryPath == "" {
 		binaryPath = defaultClaudeCLIBinary
 	}
@@ -37,9 +53,20 @@ func NewClaudeCLI() (*ClaudeCLI, error) {
 		return nil, fmt.Errorf("claude CLI not found: %w (install from https://claude.ai/code)", err)
 	}
 
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = defaultClaudeCLITimeout
+	}
+
+	model := cfg.Model
+	if model == "" {
+		model = "claude-code"
+	}
+
 	return &ClaudeCLI{
 		binaryPath: path,
-		timeout:    defaultClaudeCLITimeout,
+		timeout:    timeout,
+		model:      model,
 	}, nil
 }
 
@@ -49,8 +76,9 @@ func (c *ClaudeCLI) Name() string {
 }
 
 // Execute runs Claude CLI with the given prompt.
-func (c *ClaudeCLI) Execute(ctx context.Context, prompt string) (types.CLIResponse, error) {
+func (c *ClaudeCLI) Execute(ctx context.Context, prompt string, opts types.ExecutionOptions) (types.CLIResponse, error) {
 	var resp types.CLIResponse
+	_ = opts
 
 	// Create context with timeout
 	execCtx, cancel := context.WithTimeout(ctx, c.timeout)
@@ -86,7 +114,7 @@ func (c *ClaudeCLI) Execute(ctx context.Context, prompt string) (types.CLIRespon
 	if err := json.Unmarshal(output, &cliResp); err != nil {
 		// Fallback: use raw output as content
 		resp.Content = string(output)
-		resp.Model = "claude-cli"
+		resp.Model = c.model
 		resp.TokensUsed = 0
 		return resp, nil
 	}
@@ -97,7 +125,7 @@ func (c *ClaudeCLI) Execute(ctx context.Context, prompt string) (types.CLIRespon
 	}
 
 	resp.Content = cliResp.Result
-	resp.Model = "claude-cli"
+	resp.Model = c.model
 	resp.TokensUsed = cliResp.totalTokens()
 
 	return resp, nil

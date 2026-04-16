@@ -1,3 +1,5 @@
+//go:build gio
+
 // internal/gui/app.go
 package gui
 
@@ -17,9 +19,10 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"cooperations/internal/gui/stream"
 	"cooperations/internal/gui/widgets"
 	"cooperations/internal/orchestrator"
+	"cooperations/internal/tui/stream"
+	"cooperations/internal/types"
 )
 
 // App is the main GUI application for the Cooperations workflow.
@@ -63,12 +66,17 @@ func NewApp() *App {
 
 // Run starts the GUI application with the given task description.
 func (a *App) Run(task string) error {
-	return a.RunWithDemo(task, true) // Default to demo mode
+	return a.RunTaskWithDemo(types.TaskRequest{Description: task}, true) // Default to demo mode
 }
 
 // RunWithDemo starts the GUI with optional demo/stub progress.
 func (a *App) RunWithDemo(task string, demo bool) error {
-	a.state.SetTaskDescription(task)
+	return a.RunTaskWithDemo(types.TaskRequest{Description: task}, demo)
+}
+
+// RunTaskWithDemo starts the GUI with an explicit task request.
+func (a *App) RunTaskWithDemo(task types.TaskRequest, demo bool) error {
+	a.state.SetTaskDescription(task.Description)
 	a.state.SetTaskInProgress(true)
 
 	// Initialize with default workflow steps
@@ -92,13 +100,13 @@ func (a *App) RunWithDemo(task string, demo bool) error {
 
 	// Wire up bottom panel callbacks
 	a.bottomPanel.OnApprove = func() {
-		a.handleDecision(stream.DecisionActionApprove, "")
+		a.handleDecision(stream.DecisionApprove, "")
 	}
 	a.bottomPanel.OnReject = func() {
-		a.handleDecision(stream.DecisionActionReject, "")
+		a.handleDecision(stream.DecisionReject, "")
 	}
 	a.bottomPanel.OnEdit = func(comment string) {
-		a.handleDecision(stream.DecisionActionEdit, comment)
+		a.handleDecision(stream.DecisionEdit, comment)
 	}
 
 	// Start stream handler goroutine.
@@ -106,7 +114,7 @@ func (a *App) RunWithDemo(task string, demo bool) error {
 
 	// Start workflow execution
 	if demo {
-		go a.runDemoProgress(ctx, ws, task)
+		go a.runDemoProgress(ctx, ws, task.Description)
 	} else {
 		go a.runRealWorkflow(ctx, ws, task)
 	}
@@ -200,11 +208,20 @@ func (a *App) handleStream(ctx context.Context, ws *stream.WorkflowStream) {
 			a.state.AddActivity(fmt.Sprintf("Handoff: %s → %s", handoff.From, handoff.To))
 			a.window.Invalidate()
 
-		case tokens, ok := <-ws.Tokens:
+		case chunk, ok := <-ws.Tokens:
 			if !ok {
 				return
 			}
-			a.state.AddActivity(fmt.Sprintf("Tokens: %d total", tokens.TotalTokens))
+			if chunk.IsFinal {
+				a.state.AddActivity(fmt.Sprintf("%s finished streaming output", chunk.AgentRole))
+				a.window.Invalidate()
+			}
+
+		case metrics, ok := <-ws.Metrics:
+			if !ok {
+				return
+			}
+			a.state.AddActivity(fmt.Sprintf("Metrics: %d tokens total", metrics.TotalTokens))
 			a.window.Invalidate()
 
 		case decision, ok := <-ws.Decision:
@@ -402,7 +419,7 @@ func (a *App) updatePanelData(snap *StateSnapshot) {
 }
 
 // runRealWorkflow executes the actual orchestrator workflow with stream events.
-func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, task string) {
+func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, task types.TaskRequest) {
 	// Create orchestrator with stream
 	config := orchestrator.DefaultWorkflowConfig()
 	orch, err := orchestrator.NewWithStream(config, ws)
@@ -415,7 +432,7 @@ func (a *App) runRealWorkflow(ctx context.Context, ws *stream.WorkflowStream, ta
 	}
 
 	// Run the workflow
-	result, err := orch.Run(ctx, task)
+	result, err := orch.RunTask(ctx, task)
 	if err != nil {
 		select {
 		case ws.Error <- err:
@@ -473,9 +490,9 @@ func (a *App) runDemoProgress(ctx context.Context, ws *stream.WorkflowStream, ta
 			case <-ctx.Done():
 				return false
 			}
-		case chan stream.TokenUpdate:
+		case chan stream.MetricsSnapshot:
 			select {
-			case c <- val.(stream.TokenUpdate):
+			case c <- val.(stream.MetricsSnapshot):
 			case <-ctx.Done():
 				return false
 			}
@@ -555,10 +572,12 @@ func (a *App) runDemoProgress(ctx context.Context, ws *stream.WorkflowStream, ta
 		// Token update
 		tokens := 500 + (i * 200)
 		totalTokens += tokens
-		if !send(ws.Tokens, stream.TokenUpdate{
+		if !send(ws.Metrics, stream.MetricsSnapshot{
 			PromptTokens:     tokens / 2,
 			CompletionTokens: tokens / 2,
 			TotalTokens:      totalTokens,
+			AgentCycles:      i + 1,
+			CurrentAgent:     step.role,
 		}) {
 			return
 		}

@@ -74,6 +74,11 @@ func (h *HelpView) initBindings() {
 		{Key: "Ctrl+o", Description: "Open session", Category: "Session"},
 		{Key: "Ctrl+r", Description: "Replay session", Category: "Session"},
 
+		// Results
+		{Key: "↑/↓", Description: "Select result action", Category: "Results"},
+		{Key: "Enter/o", Description: "Open summary or artifact", Category: "Results"},
+		{Key: "Esc", Description: "Return to dashboard", Category: "Results"},
+
 		// General
 		{Key: "?", Description: "Toggle help", Category: "General"},
 		{Key: "q", Description: "Quit", Category: "General"},
@@ -133,7 +138,7 @@ func (h *HelpView) View() string {
 	lines = append(lines, "")
 
 	// Group by category
-	categories := []string{"Navigation", "Views", "Workflow", "Files", "Search", "Session", "General"}
+	categories := []string{"Navigation", "Views", "Workflow", "Files", "Search", "Session", "Results", "General"}
 	categoryBindings := make(map[string][]KeyBinding)
 
 	for _, b := range h.Bindings {

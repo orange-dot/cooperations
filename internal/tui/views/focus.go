@@ -26,6 +26,11 @@ type FocusView struct {
 	Height int
 	Mode   FocusMode
 
+	TaskLabel     string
+	CurrentPhase  string
+	CurrentAction string
+	LastEvent     string
+
 	// Content widgets
 	StreamingText *widgets.StreamingText
 	CodeBlock     *widgets.CodeBlock
@@ -114,6 +119,11 @@ func (f *FocusView) View() string {
 	// Header
 	result.WriteString(f.renderHeader())
 	result.WriteString("\n")
+
+	if status := f.renderStatusLine(); status != "" {
+		result.WriteString(status)
+		result.WriteString("\n")
+	}
 
 	// Main content
 	content := f.renderContent()
@@ -243,6 +253,34 @@ func (f *FocusView) renderFooter() string {
 	}
 
 	return progress + strings.Repeat(" ", padding) + helpHint
+}
+
+func (f *FocusView) renderStatusLine() string {
+	var parts []string
+	if f.TaskLabel != "" {
+		parts = append(parts, styles.MutedStyle.Render("Task:")+" "+focusTruncate(f.TaskLabel, 40))
+	}
+	if f.CurrentPhase != "" {
+		parts = append(parts, styles.MutedStyle.Render("Phase:")+" "+f.CurrentPhase)
+	}
+	if f.CurrentAction != "" {
+		parts = append(parts, styles.MutedStyle.Render("Action:")+" "+focusTruncate(f.CurrentAction, 48))
+	}
+	if f.LastEvent != "" {
+		parts = append(parts, styles.MutedStyle.Render("Last:")+" "+focusTruncate(f.LastEvent, 52))
+	}
+	return strings.Join(parts, "  •  ")
+}
+
+func focusTruncate(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if limit <= 0 || len(value) <= limit {
+		return value
+	}
+	if limit == 1 {
+		return "…"
+	}
+	return value[:limit-1] + "…"
 }
 
 // ZenView is a minimal distraction-free view.

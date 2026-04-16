@@ -1,5 +1,7 @@
 # Implementation Plan: Futuristic Gio GUI
 
+> Status note: This is a planning document for the GUI layer. The GUI is currently a secondary, exploratory interface. See [STATUS.md](STATUS.md) for the current contract.
+
 **Date:** 2026-01-30
 **Status:** Ready for Implementation
 **Estimated Files:** ~25 new files

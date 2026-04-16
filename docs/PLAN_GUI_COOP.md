@@ -1,5 +1,7 @@
 # GUI Implementation via Coop Tasks
 
+> Status note: This prompt/archive document is reference material for GUI experimentation. It is not the contract for the default runtime. See [STATUS.md](STATUS.md).
+
 **Date:** 2026-01-30
 **Approach:** Use `coop run` to implement GUI incrementally
 
