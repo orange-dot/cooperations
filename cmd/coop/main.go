@@ -329,35 +329,47 @@ func runGUI(cmd *cobra.Command, args []string) error {
 
 func runTUI(cmd *cobra.Command, args []string) error {
 	demoMode, _ := cmd.Flags().GetBool("demo")
-
-	// Create workflow stream for communication
-	workflowStream := stream.NewWorkflowStream()
-	defer workflowStream.Close()
-
-	if demoMode {
-		// Run demo mode with simulated events
-		go demo.Run(workflowStream)
-	} else {
-		// Run actual workflow with TUI
-		req, err := buildTaskRequest(cmd, args)
+	var req types.TaskRequest
+	var err error
+	taskLabel := "Demo workflow"
+	if !demoMode {
+		req, err = buildTaskRequest(cmd, args)
 		if err != nil {
 			return err
 		}
-		go runTUIWorkflow(workflowStream, req)
+		taskLabel = req.Description
 	}
 
-	// Start TUI
-	return tui.Run(workflowStream)
+	if err := tui.CheckInteractiveTTY(); err != nil {
+		return runTUIFallback(cmd, demoMode, req, err)
+	}
+
+	workflowStream := stream.NewWorkflowStream()
+	if demoMode {
+		go demo.Run(workflowStream)
+	} else {
+		go runTUIWorkflow(workflowStream, req, nil)
+	}
+
+	if err := tui.RunWithTask(workflowStream, taskLabel); err != nil {
+		if tui.IsTTYStartupError(err) {
+			return runTUIFallback(cmd, demoMode, req, err)
+		}
+		return err
+	}
+	return nil
 }
 
-func runTUIWorkflow(s *stream.WorkflowStream, req types.TaskRequest) {
+func runTUIWorkflow(s *stream.WorkflowStream, req types.TaskRequest, outcomeCh chan<- workflowOutcome) {
 	config := orchestrator.WorkflowConfig{
 		MaxReviewCycles: currentMaxCycles(),
 	}
 
 	orch, err := orchestrator.New(config)
 	if err != nil {
-		s.SendError(fmt.Errorf("initialize orchestrator: %w", err))
+		outcome := workflowOutcome{err: fmt.Errorf("initialize orchestrator: %w", err)}
+		s.SendError(outcome.err)
+		sendWorkflowOutcome(outcomeCh, outcome)
 		return
 	}
 
@@ -374,6 +386,7 @@ func runTUIWorkflow(s *stream.WorkflowStream, req types.TaskRequest) {
 	result, err := orch.RunTask(ctx, req)
 	if err != nil {
 		s.SendError(err)
+		sendWorkflowOutcome(outcomeCh, workflowOutcome{result: result, err: err})
 		return
 	}
 
@@ -390,6 +403,7 @@ func runTUIWorkflow(s *stream.WorkflowStream, req types.TaskRequest) {
 	}
 
 	s.SignalDone()
+	sendWorkflowOutcome(outcomeCh, workflowOutcome{result: result})
 }
 
 func printTaskInfo(task types.Task) {

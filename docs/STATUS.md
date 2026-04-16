@@ -15,7 +15,7 @@ This document is the source of truth for what Cooperations currently implements 
 
 ## Secondary Interfaces
 
-- `tui`: supported secondary interface for interactive workflow execution
+- `tui`: supported secondary interface for interactive workflow execution, with plain fallback output when no controlling TTY is available
 - `gui`: exploratory/demo interface built on Gio and enabled explicitly with `-tags gio`
 
 ## Experimental / Reference

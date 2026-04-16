@@ -14,6 +14,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+// WorkflowResultSummary is the shared summary contract used by the TUI result
+// view and non-interactive fallback output.
+type WorkflowResultSummary = views.ResultData
+
 func (m *Model) finalizeWorkflowResult(success bool, err error) {
 	if success {
 		m.SetWorkflowState(WorkflowComplete)
@@ -55,6 +59,12 @@ func (m *Model) finalizeWorkflowResult(success bool, err error) {
 	} else {
 		m.SetViewMode(ViewModeError)
 	}
+}
+
+// LoadWorkflowResultSummary loads the generated task summary when available and
+// falls back to runtime-derived summary data when it is not.
+func LoadWorkflowResultSummary(repoRoot, taskID, taskDescription string, success bool, currentAction, lastEvent, lastError string) WorkflowResultSummary {
+	return loadTaskResultData(repoRoot, taskID, taskDescription, success, currentAction, lastEvent, lastError)
 }
 
 func loadTaskResultData(repoRoot, taskID, taskDescription string, success bool, currentAction, lastEvent, lastError string) views.ResultData {
@@ -210,7 +220,7 @@ func parseTaskSummary(repoRoot, summaryPath string) (views.ResultData, error) {
 	}
 
 	result.PrimaryArtifact = choosePrimaryArtifact(result.Artifacts)
-	result.SummaryText = strings.TrimSpace(strings.Join(notes, "\n"))
+	result.SummaryText = normalizeDisplayedSummary(strings.TrimSpace(strings.Join(notes, "\n")))
 	if result.SummaryText == "" {
 		result.SummaryText = buildFallbackSummary(result, "", "")
 	}
@@ -328,6 +338,47 @@ func buildFallbackSummary(result views.ResultData, currentAction, lastEvent stri
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func normalizeDisplayedSummary(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+
+	lines := strings.Split(text, "\n")
+	filtered := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if shouldOmitSummaryLine(trimmed) {
+			continue
+		}
+		filtered = append(filtered, line)
+	}
+
+	cleaned := strings.TrimSpace(strings.Join(filtered, "\n"))
+	if cleaned == "" {
+		return text
+	}
+	return cleaned
+}
+
+func shouldOmitSummaryLine(line string) bool {
+	if line == "" {
+		return false
+	}
+	lower := strings.ToLower(line)
+	return strings.HasPrefix(lower, "i'm going to ") ||
+		strings.HasPrefix(lower, "i’m going to ") ||
+		strings.HasPrefix(lower, "i'm doing ") ||
+		strings.HasPrefix(lower, "i’m doing ") ||
+		strings.HasPrefix(lower, "i'm just ") ||
+		strings.HasPrefix(lower, "i’m just ") ||
+		strings.HasPrefix(lower, "i've confirmed ") ||
+		strings.HasPrefix(lower, "i’ve confirmed ") ||
+		strings.HasPrefix(lower, "i've got ") ||
+		strings.HasPrefix(lower, "i’ve got ") ||
+		strings.HasPrefix(lower, "next:")
 }
 
 func resolveGeneratedRoot(repoRoot string) string {

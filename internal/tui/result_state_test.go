@@ -72,6 +72,47 @@ Implemented a richer completion flow with summary and artifact actions.
 	}
 }
 
+func TestLoadTaskResultDataStripsPlannerChatterFromSummary(t *testing.T) {
+	repoRoot := t.TempDir()
+	taskID := "task-clean-summary"
+	taskDir := filepath.Join(repoRoot, "generated", taskID)
+	if err := os.MkdirAll(taskDir, 0755); err != nil {
+		t.Fatalf("mkdir task dir: %v", err)
+	}
+
+	summary := `# Task Summary
+
+**ID:** task-clean-summary
+**Description:** Summarize repo
+**Status:** completed
+**Sandbox:** read-only
+
+**Capabilities:** none
+
+## Artifacts
+
+## Notes
+
+I’m going to inspect the repository and summarize it.
+I've got the repo map now and I'm ready to summarize it.
+I’ve confirmed the core shape and I’m just packaging the final answer.
+I’m doing one quick pass before finalizing the summary.
+1. Current State: This repository is a Go-based local-first workflow orchestrator.
+NEXT: done
+`
+	if err := os.WriteFile(filepath.Join(taskDir, "README.md"), []byte(summary), 0644); err != nil {
+		t.Fatalf("write summary: %v", err)
+	}
+
+	got := loadTaskResultData(repoRoot, taskID, "", true, "", "", "")
+	if strings.Contains(got.SummaryText, "I’m going to") || strings.Contains(got.SummaryText, "I've got") || strings.Contains(got.SummaryText, "I’ve confirmed") || strings.Contains(got.SummaryText, "NEXT:") {
+		t.Fatalf("SummaryText still contains planner chatter: %q", got.SummaryText)
+	}
+	if !strings.Contains(got.SummaryText, "1. Current State:") {
+		t.Fatalf("SummaryText = %q, want retained substantive summary", got.SummaryText)
+	}
+}
+
 func TestLoadTaskResultDataFallback(t *testing.T) {
 	repoRoot := t.TempDir()
 	taskID := "task-fallback"

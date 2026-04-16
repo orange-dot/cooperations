@@ -131,6 +131,14 @@ coop tui --task-file examples/feature-request.json
 
 Live TUI runs use the same sandbox and capability contract as `run`.
 
+Behavior:
+
+- with an interactive TTY, `coop tui` launches the full Bubble Tea interface
+- without a controlling TTY, `coop tui` automatically falls back to plain workflow output
+- fallback execution still runs the task and prints progress, final summary, and artifact paths instead of crashing
+
+The fallback path is especially useful for CI-like shells, remote logs, or quick non-interactive smoke checks.
+
 ### `gui`
 
 Run the Gio-based exploratory GUI.
@@ -166,7 +174,7 @@ generated/
     code/
     design.md
     review.md
-    summary.md
+    README.md
 ```
 
 Each task record includes description, status, sandbox, and capability references.

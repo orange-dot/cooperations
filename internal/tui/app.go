@@ -1486,6 +1486,9 @@ func Run(workflowStream *stream.WorkflowStream) error {
 
 // RunWithTask starts the TUI application with an initial task label.
 func RunWithTask(workflowStream *stream.WorkflowStream, task string) error {
+	if err := CheckInteractiveTTY(); err != nil {
+		return err
+	}
 	model := NewModelWithTask(workflowStream, task)
 	p := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	_, err := p.Run()
