@@ -1,0 +1,55 @@
+version: 1
+flow:
+  id: software_patch
+  name: Software Patch
+  start_at: plan
+  states:
+    plan:
+      type: agent
+      role: architect
+      next: implement
+
+    implement:
+      type: agent
+      role: implementer
+      next: review
+
+    review:
+      type: agent
+      role: reviewer
+      on:
+        approved: approve
+        changes_requested: implement
+        completed: report
+
+    approve:
+      type: approval
+      return_to: implement
+      if_unattended: approve
+      options:
+        - approve
+        - return-to-step
+        - reject
+      on:
+        approve: report
+        return-to-step: implement
+        reject: rejected
+
+    report:
+      type: report
+      artifact: final_report
+      sections:
+        - title: Task
+          ref: task.description
+        - title: Plan
+          ref: state.plan.content
+        - title: Review
+          ref: state.review.content
+      next: done
+
+    rejected:
+      type: fail
+      message: Human rejected the patch
+
+    done:
+      type: succeed

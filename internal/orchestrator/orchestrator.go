@@ -17,6 +17,7 @@ type Orchestrator struct {
 	router        *Router
 	agents        map[types.Role]agents.Agent
 	store         *coopctx.Store
+	baseConfig    AppConfig
 	config        WorkflowConfig
 	stream        *stream.WorkflowStream // Optional stream for GUI events
 	roleProfiles  map[types.Role]string
@@ -24,6 +25,7 @@ type Orchestrator struct {
 	roleTaskTypes map[types.Role]string
 	hooks         *HookController // Hook controller for workflow control
 	repoRoot      string
+	mcpExecutor   MCPExecutor
 }
 
 // New creates a new orchestrator with the given configuration.
@@ -76,6 +78,7 @@ func NewFromConfig(cfg AppConfig) (*Orchestrator, error) {
 		router:        NewRouter(),
 		agents:        make(map[types.Role]agents.Agent),
 		store:         store,
+		baseConfig:    cfg,
 		config:        cfg.Workflow,
 		stream:        nil,
 		roleProfiles:  roleProfiles,
@@ -119,16 +122,29 @@ func (o *Orchestrator) RunTask(ctx context.Context, req types.TaskRequest) (type
 	// Start control listener if stream is available
 	o.startControlListener(ctx)
 
-	if err := o.ensureAgents(); err != nil {
-		return types.WorkflowResult{}, fmt.Errorf("initialize agents: %w", err)
-	}
-
 	req, err := NormalizeTaskRequest(req)
 	if err != nil {
 		return types.WorkflowResult{}, err
 	}
+
+	bundle, err := resolveExecutionBundle(o.repoRoot, req)
+	if err != nil {
+		return types.WorkflowResult{}, err
+	}
+
+	req, err = applyExecutionProfile(req, bundle.Profile)
+	if err != nil {
+		return types.WorkflowResult{}, err
+	}
+	req.Profile = bundle.Profile.ID
+	req.Flow = bundle.Flow.ID
+	req.Policy = bundle.Policy.ID
+
 	if err := ValidateRunnableTaskRequest(req); err != nil {
 		return types.WorkflowResult{}, err
+	}
+	if err := o.configureAgentsForBundle(bundle); err != nil {
+		return types.WorkflowResult{}, fmt.Errorf("initialize agents: %w", err)
 	}
 
 	// Create task
@@ -142,11 +158,8 @@ func (o *Orchestrator) RunTask(ctx context.Context, req types.TaskRequest) (type
 		return types.WorkflowResult{}, fmt.Errorf("update task status: %w", err)
 	}
 
-	// Route to initial role
-	initialRole := o.router.Route(req.Description)
-
 	// Execute workflow
-	result, err := o.executeWorkflow(ctx, task, initialRole)
+	result, err := o.executeConfiguredWorkflow(ctx, task, req, bundle)
 
 	// Update final task status
 	finalStatus := types.TaskStatusCompleted
@@ -179,6 +192,11 @@ func (o *Orchestrator) ListTasks() ([]types.Task, error) {
 // GetHandoffs returns handoffs for a task.
 func (o *Orchestrator) GetHandoffs(taskID string) ([]types.Handoff, error) {
 	return o.store.LoadHandoffs(taskID)
+}
+
+// SetMCPExecutor installs the typed MCP executor used by mcp flow steps.
+func (o *Orchestrator) SetMCPExecutor(executor MCPExecutor) {
+	o.mcpExecutor = executor
 }
 
 func (o *Orchestrator) ensureAgents() error {
@@ -235,6 +253,17 @@ func (o *Orchestrator) ensureAgents() error {
 
 	o.agents = agentMap
 	return nil
+}
+
+func (o *Orchestrator) configureAgentsForBundle(bundle executionBundle) error {
+	runtimeCfg, err := buildAgentRuntime(o.baseConfig, bundle.Policy)
+	if err != nil {
+		return err
+	}
+	o.roleProfiles = runtimeCfg.roleProfiles
+	o.modelProfiles = runtimeCfg.modelProfiles
+	o.agents = nil
+	return o.ensureAgents()
 }
 
 // Hooks returns the hook controller for external registration.

@@ -1,0 +1,72 @@
+version: 1
+flow:
+  id: incident_triage
+  name: Incident Triage
+  start_at: classify
+  states:
+    classify:
+      type: agent
+      role: navigator
+      next: collect_context_parallel
+
+    collect_context_parallel:
+      type: parallel
+      branches:
+        env_snapshot:
+          type: shell
+          command:
+            - bash
+            - -lc
+            - printf incident-context
+        task_context:
+          type: report
+          sections:
+            - title: Task
+              ref: task.description
+      next: summarize
+
+    summarize:
+      type: report
+      artifact: incident_summary
+      sections:
+        - title: Classification
+          ref: state.classify.content
+        - title: Context
+          ref: state.collect_context_parallel.branches
+      next: approval
+
+    approval:
+      type: approval
+      return_to: classify
+      if_unattended: approve
+      options:
+        - approve
+        - return-to-step
+        - reject
+      on:
+        approve: dispatch_actions
+        return-to-step: classify
+        reject: rejected
+
+    dispatch_actions:
+      type: artifact
+      artifact: dispatch_actions
+      ref: state.summarize.report
+      next: report
+
+    report:
+      type: report
+      artifact: incident_report
+      sections:
+        - title: Summary
+          ref: state.summarize.report
+        - title: Decision
+          ref: state.approval.decision
+      next: done
+
+    rejected:
+      type: fail
+      message: Human rejected the triage plan
+
+    done:
+      type: succeed

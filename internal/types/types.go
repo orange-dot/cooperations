@@ -10,6 +10,7 @@ const (
 	RoleReviewer    Role = "reviewer"
 	RoleNavigator   Role = "navigator"
 	RoleHuman       Role = "human"
+	RoleSystem      Role = "system"
 )
 
 // Model represents an AI model provider.
@@ -31,9 +32,21 @@ const (
 
 // TaskRequest is the runnable input contract for a task.
 type TaskRequest struct {
-	Description  string      `json:"description" yaml:"description"`
-	Sandbox      SandboxMode `json:"sandbox,omitempty" yaml:"sandbox,omitempty"`
-	Capabilities []string    `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
+	Description  string                      `json:"description" yaml:"description"`
+	Sandbox      SandboxMode                 `json:"sandbox,omitempty" yaml:"sandbox,omitempty"`
+	Capabilities []string                    `json:"capabilities,omitempty" yaml:"capabilities,omitempty"`
+	Flow         string                      `json:"flow,omitempty" yaml:"flow,omitempty"`
+	Profile      string                      `json:"profile,omitempty" yaml:"profile,omitempty"`
+	Policy       string                      `json:"policy,omitempty" yaml:"policy,omitempty"`
+	Inputs       map[string]any              `json:"inputs,omitempty" yaml:"inputs,omitempty"`
+	Approvals    map[string]ApprovalDecision `json:"approvals,omitempty" yaml:"approvals,omitempty"`
+}
+
+// ApprovalDecision is a pre-seeded or collected decision for an approval step.
+type ApprovalDecision struct {
+	Decision string `json:"decision" yaml:"decision"`
+	Note     string `json:"note,omitempty" yaml:"note,omitempty"`
+	ReturnTo string `json:"return_to,omitempty" yaml:"return_to,omitempty"`
 }
 
 // Task represents a unit of work in the system.
@@ -44,6 +57,9 @@ type Task struct {
 	Status       string   `json:"status"` // pending, in_progress, completed, failed
 	Sandbox      string   `json:"sandbox,omitempty"`
 	Capabilities []string `json:"capabilities,omitempty"`
+	Flow         string   `json:"flow,omitempty"`
+	Profile      string   `json:"profile,omitempty"`
+	Policy       string   `json:"policy,omitempty"`
 }
 
 // TaskStatus constants.
@@ -77,11 +93,13 @@ type HContext struct {
 
 // HArtifacts holds outputs produced by agents.
 type HArtifacts struct {
-	DesignDoc      string   `json:"design_doc,omitempty"`
-	Interfaces     []string `json:"interfaces,omitempty"`
-	Code           string   `json:"code,omitempty"`
-	ReviewFeedback string   `json:"review_feedback,omitempty"`
-	Notes          string   `json:"notes,omitempty"`
+	DesignDoc      string            `json:"design_doc,omitempty"`
+	Interfaces     []string          `json:"interfaces,omitempty"`
+	Code           string            `json:"code,omitempty"`
+	ReviewFeedback string            `json:"review_feedback,omitempty"`
+	Notes          string            `json:"notes,omitempty"`
+	Reports        map[string]string `json:"reports,omitempty"`
+	Data           map[string]any    `json:"data,omitempty"`
 }
 
 // HMetadata holds execution metadata.
@@ -97,6 +115,12 @@ type HMetadata struct {
 	RVRTaskType  string   `json:"rvr_task_type,omitempty"`
 	Sandbox      string   `json:"sandbox,omitempty"`
 	Capabilities []string `json:"capabilities,omitempty"`
+	FlowID       string   `json:"flow_id,omitempty"`
+	ProfileID    string   `json:"profile_id,omitempty"`
+	PolicyID     string   `json:"policy_id,omitempty"`
+	StepID       string   `json:"step_id,omitempty"`
+	StepType     string   `json:"step_type,omitempty"`
+	Outcome      string   `json:"outcome,omitempty"`
 }
 
 // AgentResponse is the output from an agent execution.
@@ -112,19 +136,25 @@ type AgentResponse struct {
 
 // WorkflowState tracks the current state of a workflow execution.
 type WorkflowState struct {
-	Task         Task      `json:"task"`
-	Handoffs     []Handoff `json:"handoffs"`
-	CurrentRole  Role      `json:"current_role"`
-	ReviewCycles int       `json:"review_cycles"`
+	Task         Task           `json:"task"`
+	Handoffs     []Handoff      `json:"handoffs"`
+	CurrentRole  Role           `json:"current_role"`
+	CurrentState string         `json:"current_state,omitempty"`
+	FlowID       string         `json:"flow_id,omitempty"`
+	ProfileID    string         `json:"profile_id,omitempty"`
+	PolicyID     string         `json:"policy_id,omitempty"`
+	ReviewCycles int            `json:"review_cycles"`
+	State        map[string]any `json:"state,omitempty"`
 }
 
 // WorkflowResult is the final output of a workflow execution.
 type WorkflowResult struct {
-	Task      Task       `json:"task"`
-	Handoffs  []Handoff  `json:"handoffs"`
-	Success   bool       `json:"success"`
-	Error     string     `json:"error,omitempty"`
-	Artifacts HArtifacts `json:"artifacts"`
+	Task      Task           `json:"task"`
+	Handoffs  []Handoff      `json:"handoffs"`
+	Success   bool           `json:"success"`
+	Error     string         `json:"error,omitempty"`
+	Artifacts HArtifacts     `json:"artifacts"`
+	State     map[string]any `json:"state,omitempty"`
 }
 
 // CLIResponse is the normalized response from a CLI execution.

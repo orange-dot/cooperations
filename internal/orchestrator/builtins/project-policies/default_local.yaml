@@ -1,0 +1,44 @@
+version: 1
+id: default_local
+project:
+  root: .
+roles:
+  architect:
+    default_assignment:
+      provider: codex
+      model: gpt-5.4
+      reasoning_effort: high
+    allowed_assignments:
+      - provider: codex
+        model: gpt-5.4
+        reasoning_effort: high
+  implementer:
+    default_assignment:
+      provider: codex
+      model: gpt-5.3-codex
+      reasoning_effort: medium
+    allowed_assignments:
+      - provider: codex
+        model: gpt-5.3-codex
+        reasoning_effort: medium
+  reviewer:
+    default_assignment:
+      provider: codex
+      model: gpt-5.4
+      reasoning_effort: high
+    allowed_assignments:
+      - provider: codex
+        model: gpt-5.4
+        reasoning_effort: high
+  navigator:
+    default_assignment:
+      provider: codex
+      model: gpt-5.4-mini
+      reasoning_effort: low
+    allowed_assignments:
+      - provider: codex
+        model: gpt-5.4-mini
+        reasoning_effort: low
+policy:
+  allow_privileged_shell: false
+  require_explicit_choice_when_default_missing: true

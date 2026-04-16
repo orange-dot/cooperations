@@ -1,0 +1,68 @@
+version: 1
+flow:
+  id: recon_assessment
+  name: Recon Assessment
+  start_at: select_profile
+  states:
+    select_profile:
+      type: report
+      artifact: recon_profile
+      sections:
+        - title: Task
+          ref: task.description
+        - title: Targets
+          ref: input.targets
+      next: validate_targets
+
+    validate_targets:
+      type: shell
+      command:
+        - bash
+        - -lc
+        - printf validated-targets
+      next: start_scan
+
+    start_scan:
+      type: mcp
+      server: recon
+      tool: start_scan
+      input:
+        targets: "$ref:input.targets"
+        task: "$ref:task.description"
+      next: wait_progress
+
+    wait_progress:
+      type: wait
+      duration: 1s
+      next: review_findings
+
+    review_findings:
+      type: report
+      artifact: recon_findings
+      sections:
+        - title: Scan Output
+          ref: state.start_scan.output
+        - title: Validation
+          ref: state.validate_targets.output
+      next: retry_or_close
+
+    retry_or_close:
+      type: choice
+      cases:
+        - key: state.start_scan.output.retry
+          equals: true
+          next: start_scan
+      default: report
+
+    report:
+      type: report
+      artifact: recon_report
+      sections:
+        - title: Profile Selection
+          ref: state.select_profile.report
+        - title: Findings
+          ref: state.review_findings.report
+      next: done
+
+    done:
+      type: succeed

@@ -1,0 +1,14 @@
+version: 1
+profile:
+  id: incident_conservative
+  name: Incident Conservative
+  sandbox: read-only
+  capabilities: []
+  defaults:
+    max_review_cycles: 1
+    timeout: 10m
+  policy:
+    allow_parallel: true
+    allow_mcp_steps: false
+    allow_shell_steps: true
+    allow_privileged_shell: false

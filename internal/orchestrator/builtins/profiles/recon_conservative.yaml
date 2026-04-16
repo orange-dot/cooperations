@@ -1,0 +1,14 @@
+version: 1
+profile:
+  id: recon_conservative
+  name: Recon Conservative
+  sandbox: read-only
+  capabilities: []
+  defaults:
+    max_review_cycles: 1
+    timeout: 15m
+  policy:
+    allow_parallel: false
+    allow_mcp_steps: true
+    allow_shell_steps: true
+    allow_privileged_shell: false

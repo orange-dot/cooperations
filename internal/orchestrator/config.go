@@ -219,6 +219,8 @@ func parseRole(raw string) (types.Role, error) {
 		return types.RoleNavigator, nil
 	case string(types.RoleHuman):
 		return types.RoleHuman, nil
+	case string(types.RoleSystem):
+		return types.RoleSystem, nil
 	default:
 		return "", fmt.Errorf("unsupported role %q", raw)
 	}

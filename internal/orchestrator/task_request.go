@@ -39,6 +39,9 @@ func LoadTaskRequestFile(path string) (types.TaskRequest, error) {
 // NormalizeTaskRequest trims and canonicalizes task-level execution settings.
 func NormalizeTaskRequest(req types.TaskRequest) (types.TaskRequest, error) {
 	req.Description = strings.TrimSpace(req.Description)
+	req.Flow = strings.TrimSpace(req.Flow)
+	req.Profile = strings.TrimSpace(req.Profile)
+	req.Policy = strings.TrimSpace(req.Policy)
 
 	if req.Sandbox != "" {
 		sandbox, err := NormalizeSandboxMode(string(req.Sandbox))
@@ -53,6 +56,22 @@ func NormalizeTaskRequest(req types.TaskRequest) (types.TaskRequest, error) {
 		return types.TaskRequest{}, err
 	}
 	req.Capabilities = caps
+
+	if len(req.Approvals) > 0 {
+		normalized := make(map[string]types.ApprovalDecision, len(req.Approvals))
+		for key, approval := range req.Approvals {
+			trimmedKey := strings.TrimSpace(key)
+			if trimmedKey == "" {
+				continue
+			}
+			normalized[trimmedKey] = types.ApprovalDecision{
+				Decision: strings.ToLower(strings.TrimSpace(approval.Decision)),
+				Note:     strings.TrimSpace(approval.Note),
+				ReturnTo: strings.TrimSpace(approval.ReturnTo),
+			}
+		}
+		req.Approvals = normalized
+	}
 
 	return req, nil
 }

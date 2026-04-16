@@ -27,6 +27,8 @@ var (
 	dryRun       bool
 	maxCycles    int
 	workflowType string
+	profileName  string
+	policyName   string
 	outputFile   string
 	taskFile     string
 	sandboxMode  string
@@ -61,7 +63,9 @@ func main() {
 	runCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show detailed output")
 	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show routing decision without executing")
 	runCmd.Flags().IntVar(&maxCycles, "max-cycles", 0, "Override max review cycles")
-	runCmd.Flags().StringVar(&workflowType, "workflow", "", "Force workflow type (feature, bugfix, review)")
+	runCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
+	runCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
+	runCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
 	runCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Write generated code to file")
 	runCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
 	runCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
@@ -95,6 +99,9 @@ func main() {
 	var guiDemoMode bool
 	guiCmd.Flags().BoolVar(&guiDemoMode, "demo", false, "Run in demo mode with stub progress")
 	guiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	guiCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
+	guiCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
+	guiCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
 	guiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
 	guiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
@@ -109,6 +116,9 @@ func main() {
 	var tuiDemoMode bool
 	tuiCmd.Flags().BoolVar(&tuiDemoMode, "demo", false, "Run in demo mode with simulated workflow")
 	tuiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	tuiCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
+	tuiCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
+	tuiCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
 	tuiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
 	tuiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
@@ -304,6 +314,15 @@ func showHistory(cmd *cobra.Command, args []string) error {
 	for i := start; i < len(tasks); i++ {
 		t := tasks[i]
 		fmt.Printf("  %s  [%s]  %s", t.ID, t.Status, truncate(t.Description, 50))
+		if t.Flow != "" {
+			fmt.Printf("  flow=%s", t.Flow)
+		}
+		if t.Profile != "" {
+			fmt.Printf("  profile=%s", t.Profile)
+		}
+		if t.Policy != "" {
+			fmt.Printf("  policy=%s", t.Policy)
+		}
 		if t.Sandbox != "" {
 			fmt.Printf("  sandbox=%s", t.Sandbox)
 		}
@@ -411,6 +430,15 @@ func printTaskInfo(task types.Task) {
 	fmt.Printf("Status: %s\n", task.Status)
 	fmt.Printf("Created: %s\n", task.CreatedAt)
 	fmt.Printf("Description: %s\n", task.Description)
+	if task.Flow != "" {
+		fmt.Printf("Flow: %s\n", task.Flow)
+	}
+	if task.Profile != "" {
+		fmt.Printf("Profile: %s\n", task.Profile)
+	}
+	if task.Policy != "" {
+		fmt.Printf("Policy: %s\n", task.Policy)
+	}
 	if task.Sandbox != "" {
 		fmt.Printf("Sandbox: %s\n", task.Sandbox)
 	}
@@ -435,6 +463,15 @@ func buildTaskRequest(cmd *cobra.Command, args []string) (types.TaskRequest, err
 	}
 	if strings.TrimSpace(req.Description) == "" {
 		return types.TaskRequest{}, fmt.Errorf("task description is required")
+	}
+	if strings.TrimSpace(workflowType) != "" {
+		req.Flow = workflowType
+	}
+	if strings.TrimSpace(profileName) != "" {
+		req.Profile = profileName
+	}
+	if strings.TrimSpace(policyName) != "" {
+		req.Policy = policyName
 	}
 
 	if strings.TrimSpace(sandboxMode) != "" {

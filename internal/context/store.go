@@ -45,6 +45,11 @@ func (s *Store) handoffFile(taskID string) string {
 	return filepath.Join(s.baseDir, "handoffs", taskID+".json")
 }
 
+// workflowStateFile returns the path to a task's workflow state snapshot.
+func (s *Store) workflowStateFile(taskID string) string {
+	return filepath.Join(s.baseDir, "handoffs", taskID+".state.json")
+}
+
 // SaveTask saves or updates a task.
 func (s *Store) SaveTask(task types.Task) error {
 	tasks, err := s.LoadTasks()
@@ -151,6 +156,9 @@ func (s *Store) CreateTask(req types.TaskRequest) (types.Task, error) {
 		Status:       types.TaskStatusPending,
 		Sandbox:      string(req.Sandbox),
 		Capabilities: append([]string(nil), req.Capabilities...),
+		Flow:         req.Flow,
+		Profile:      req.Profile,
+		Policy:       req.Policy,
 	}
 
 	if err := s.SaveTask(task); err != nil {
@@ -249,6 +257,69 @@ func (s *Store) SaveReviewFeedback(taskID string, content string) (string, error
 	return path, nil
 }
 
+// SaveNamedArtifact saves an arbitrary artifact value under the task output directory.
+func (s *Store) SaveNamedArtifact(taskID string, name string, value any) (string, error) {
+	dir, err := s.EnsureTaskOutputDir(taskID)
+	if err != nil {
+		return "", err
+	}
+
+	artifactDir := filepath.Join(dir, "artifacts")
+	if err := os.MkdirAll(artifactDir, 0755); err != nil {
+		return "", fmt.Errorf("create artifacts directory: %w", err)
+	}
+
+	safeName := strings.TrimSpace(name)
+	if safeName == "" {
+		safeName = "artifact"
+	}
+
+	switch v := value.(type) {
+	case string:
+		path := filepath.Join(artifactDir, safeName+".md")
+		if err := os.WriteFile(path, []byte(v), 0644); err != nil {
+			return "", fmt.Errorf("write artifact: %w", err)
+		}
+		return path, nil
+	default:
+		data, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return "", fmt.Errorf("marshal artifact: %w", err)
+		}
+		path := filepath.Join(artifactDir, safeName+".json")
+		if err := os.WriteFile(path, data, 0644); err != nil {
+			return "", fmt.Errorf("write artifact: %w", err)
+		}
+		return path, nil
+	}
+}
+
+// SaveWorkflowState persists a workflow state snapshot for history and replay.
+func (s *Store) SaveWorkflowState(taskID string, state types.WorkflowState) error {
+	data, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal workflow state: %w", err)
+	}
+	return os.WriteFile(s.workflowStateFile(taskID), data, 0644)
+}
+
+// LoadWorkflowState loads a previously saved workflow state snapshot.
+func (s *Store) LoadWorkflowState(taskID string) (*types.WorkflowState, error) {
+	data, err := os.ReadFile(s.workflowStateFile(taskID))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read workflow state: %w", err)
+	}
+
+	var state types.WorkflowState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return nil, fmt.Errorf("unmarshal workflow state: %w", err)
+	}
+	return &state, nil
+}
+
 // SaveTaskSummary saves a summary of the task to the output directory.
 func (s *Store) SaveTaskSummary(taskID string, task types.Task, artifacts types.HArtifacts) (string, error) {
 	dir, err := s.EnsureTaskOutputDir(taskID)
@@ -263,12 +334,15 @@ func (s *Store) SaveTaskSummary(taskID string, task types.Task, artifacts types.
 **Created:** %s
 **Status:** %s
 **Sandbox:** %s
+**Flow:** %s
+**Profile:** %s
+**Policy:** %s
 
 **Capabilities:** %s
 
 ## Artifacts
 
-`, task.ID, task.Description, task.CreatedAt, task.Status, task.Sandbox, formatCapabilities(task.Capabilities))
+`, task.ID, task.Description, task.CreatedAt, task.Status, task.Sandbox, task.Flow, task.Profile, task.Policy, formatCapabilities(task.Capabilities))
 
 	if artifacts.DesignDoc != "" {
 		summary += "- [Design Document](design.md)\n"
@@ -278,6 +352,9 @@ func (s *Store) SaveTaskSummary(taskID string, task types.Task, artifacts types.
 	}
 	if artifacts.ReviewFeedback != "" {
 		summary += "- [Review Feedback](review.md)\n"
+	}
+	if len(artifacts.Reports) > 0 {
+		summary += "- [Additional Reports](artifacts/)\n"
 	}
 	if artifacts.Notes != "" {
 		summary += "\n## Notes\n\n" + artifacts.Notes + "\n"

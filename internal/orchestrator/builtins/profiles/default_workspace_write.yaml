@@ -1,0 +1,14 @@
+version: 1
+profile:
+  id: default_workspace_write
+  name: Default Workspace Write
+  sandbox: workspace-write
+  capabilities: []
+  defaults:
+    max_review_cycles: 2
+    timeout: 20m
+  policy:
+    allow_parallel: false
+    allow_mcp_steps: true
+    allow_shell_steps: true
+    allow_privileged_shell: false

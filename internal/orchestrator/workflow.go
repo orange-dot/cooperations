@@ -595,6 +595,8 @@ func roleToLabel(role types.Role) string {
 		return "Navigator"
 	case types.RoleHuman:
 		return "Human"
+	case types.RoleSystem:
+		return "System"
 	default:
 		return string(role)
 	}
