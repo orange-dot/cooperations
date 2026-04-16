@@ -1,0 +1,5 @@
+description: Run the locally overridden software patch flow with the custom local profile.
+flow: software_patch
+profile: workspace_lite
+policy: default_local
+sandbox: workspace-write

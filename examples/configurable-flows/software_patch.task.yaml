@@ -1,0 +1,5 @@
+description: Implement a health check endpoint and summarize the change.
+flow: software_patch
+profile: default_workspace_write
+policy: default_local
+sandbox: workspace-write

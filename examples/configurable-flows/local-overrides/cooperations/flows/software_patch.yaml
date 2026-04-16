@@ -1,0 +1,38 @@
+version: 1
+flow:
+  id: software_patch
+  name: Software Patch (Local Override)
+  start_at: plan
+  states:
+    plan:
+      type: agent
+      role: architect
+      next: implement
+
+    implement:
+      type: agent
+      role: implementer
+      next: review
+
+    review:
+      type: agent
+      role: reviewer
+      on:
+        approved: report
+        changes_requested: implement
+        completed: report
+
+    report:
+      type: report
+      artifact: local_patch_report
+      sections:
+        - title: Task
+          ref: task.description
+        - title: Design
+          ref: state.plan.content
+        - title: Review
+          ref: state.review.content
+      next: done
+
+    done:
+      type: succeed

@@ -1,18 +1,26 @@
 package orchestrator
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"cooperations/internal/capabilities"
 	"cooperations/internal/types"
 	yaml "go.yaml.in/yaml/v3"
 )
+
+type resolvedConfigPath struct {
+	Path   string
+	Source string
+}
 
 func resolveExecutionBundle(repoRoot string, req types.TaskRequest) (executionBundle, error) {
 	flowID := strings.TrimSpace(req.Flow)
@@ -21,7 +29,7 @@ func resolveExecutionBundle(repoRoot string, req types.TaskRequest) (executionBu
 	}
 	profileID := strings.TrimSpace(req.Profile)
 	if profileID == "" {
-		profileID = defaultProfileID
+		profileID = defaultProfileForFlow(flowID)
 	}
 	policyID := strings.TrimSpace(req.Policy)
 	if policyID == "" {
@@ -140,16 +148,16 @@ func loadProjectPolicy(repoRoot string, id string) (ProjectPolicyDocument, error
 	return doc, nil
 }
 
-func resolveConfigPath(repoRoot string, selector string, localDir string, fallbackFile string, builtinDir string) (string, error) {
+func resolveConfigLocation(repoRoot string, selector string, localDir string, fallbackFile string, builtinDir string) (resolvedConfigPath, error) {
 	if explicit := strings.TrimSpace(selector); explicit != "" && (strings.ContainsRune(explicit, os.PathSeparator) || strings.HasSuffix(explicit, ".yaml") || strings.HasSuffix(explicit, ".yml")) {
 		if _, err := os.Stat(explicit); err == nil {
-			return explicit, nil
+			return resolvedConfigPath{Path: explicit, Source: "local"}, nil
 		}
 		candidate := filepath.Join(repoRoot, explicit)
 		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
+			return resolvedConfigPath{Path: candidate, Source: "local"}, nil
 		}
-		return "", fmt.Errorf("config file not found: %s", selector)
+		return resolvedConfigPath{}, fmt.Errorf("config file not found: %s", selector)
 	}
 
 	localCandidates := []string{
@@ -169,15 +177,23 @@ func resolveConfigPath(repoRoot string, selector string, localDir string, fallba
 			continue
 		}
 		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
+			return resolvedConfigPath{Path: candidate, Source: "local"}, nil
 		}
 	}
 
 	builtinPath := pathJoinFS(builtinDir, fallbackFile)
 	if _, err := fs.Stat(builtinFlowFS, builtinPath); err != nil {
-		return "", fmt.Errorf("built-in config not found: %s", selector)
+		return resolvedConfigPath{}, fmt.Errorf("built-in config not found: %s", selector)
 	}
-	return builtinPath, nil
+	return resolvedConfigPath{Path: builtinPath, Source: "builtin"}, nil
+}
+
+func resolveConfigPath(repoRoot string, selector string, localDir string, fallbackFile string, builtinDir string) (string, error) {
+	location, err := resolveConfigLocation(repoRoot, selector, localDir, fallbackFile, builtinDir)
+	if err != nil {
+		return "", err
+	}
+	return location.Path, nil
 }
 
 func loadYAMLDocument(path string, target any) error {
@@ -558,4 +574,29 @@ func pathJoinFS(parts ...string) string {
 		}
 	}
 	return strings.Join(trimmed, "/")
+}
+
+func lookupBinary(binary string) (string, error) {
+	if strings.TrimSpace(binary) == "" {
+		return "", fmt.Errorf("binary path is empty")
+	}
+	path, err := exec.LookPath(binary)
+	if err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func probeBinary(path string, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, path, args...)
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return fmt.Errorf("probe timed out")
+		}
+		return err
+	}
+	return nil
 }

@@ -1,0 +1,9 @@
+description: Classify the incident, gather context, and prepare the first response summary.
+flow: incident_triage
+profile: incident_conservative
+policy: default_local
+sandbox: read-only
+inputs:
+  incident_id: INC-1042
+  summary: Elevated error rate on the public API.
+  reporter: oncall@example.com

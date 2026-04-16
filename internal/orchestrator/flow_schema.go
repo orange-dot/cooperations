@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"embed"
+	"strings"
 
 	"cooperations/internal/types"
 )
@@ -15,6 +16,17 @@ const (
 	defaultProfileID = "default_workspace_write"
 	defaultPolicyID  = "default_local"
 )
+
+func defaultProfileForFlow(flowID string) string {
+	switch strings.TrimSpace(flowID) {
+	case "recon_assessment":
+		return "recon_conservative"
+	case "incident_triage":
+		return "incident_conservative"
+	default:
+		return defaultProfileID
+	}
+}
 
 // FlowStateType identifies a supported executor or control-flow state.
 type FlowStateType string
