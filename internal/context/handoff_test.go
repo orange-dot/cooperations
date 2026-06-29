@@ -152,3 +152,41 @@ func TestMergeArtifacts(t *testing.T) {
 		t.Errorf("ReviewFeedback = %v, want 'Looks good'", result.ReviewFeedback)
 	}
 }
+
+func TestCreateTaskUsesSafeRunIDInput(t *testing.T) {
+	store, err := NewStore(t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.CreateTask(types.TaskRequest{
+		Description: "n8n run",
+		Inputs: map[string]any{
+			"run_id": "20260428T113000Z-coop",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ID != "20260428T113000Z-coop" {
+		t.Fatalf("task ID = %s", task.ID)
+	}
+}
+
+func TestCreateTaskRejectsUnsafeRunIDInput(t *testing.T) {
+	store, err := NewStore(t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := store.CreateTask(types.TaskRequest{
+		Description: "n8n run",
+		Inputs: map[string]any{
+			"run_id": "../bad",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ID == "../bad" {
+		t.Fatal("unsafe run_id was used as task ID")
+	}
+}

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"cooperations/internal/tui/demo"
 	"cooperations/internal/tui/stream"
 	"cooperations/internal/types"
+	"cooperations/pkg/coopstep"
 
 	"github.com/joho/godotenv"
 	"github.com/spf13/cobra"
@@ -33,6 +35,9 @@ var (
 	taskFile     string
 	sandboxMode  string
 	capabilities []string
+	stepDecision string
+	stepNote     string
+	stepReturnTo string
 )
 
 func main() {
@@ -123,6 +128,42 @@ func main() {
 	tuiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
 
 	rootCmd.AddCommand(runCmd, statusCmd, historyCmd, guiCmd, tuiCmd)
+
+	stepCmd := &cobra.Command{
+		Use:   "step",
+		Short: "Run Cooperations through the durable n8n step/resume surface",
+	}
+	stepStartCmd := &cobra.Command{
+		Use:   "start [task]",
+		Short: "Start a stepper task and run until approval, completion, or failure",
+		Args:  cobra.MaximumNArgs(1),
+		RunE:  runStepStart,
+	}
+	stepStartCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
+	stepStartCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
+	stepStartCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
+	stepStartCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
+	stepStartCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only or workspace-write")
+	stepStartCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable)")
+
+	stepResumeCmd := &cobra.Command{
+		Use:   "resume <task_id>",
+		Short: "Resume a task paused at an approval state",
+		Args:  cobra.ExactArgs(1),
+		RunE:  runStepResume,
+	}
+	stepResumeCmd.Flags().StringVar(&stepDecision, "decision", "", "Approval decision: approve, edit, return-to-step, or reject")
+	stepResumeCmd.Flags().StringVar(&stepNote, "note", "", "Approval note")
+	stepResumeCmd.Flags().StringVar(&stepReturnTo, "return-to", "", "Override return target for edit/return-to-step")
+
+	stepStatusCmd := &cobra.Command{
+		Use:   "status <task_id>",
+		Short: "Show durable stepper status",
+		Args:  cobra.ExactArgs(1),
+		RunE:  runStepStatus,
+	}
+	stepCmd.AddCommand(stepStartCmd, stepResumeCmd, stepStatusCmd)
+	rootCmd.AddCommand(stepCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -482,6 +523,69 @@ func buildTaskRequest(cmd *cobra.Command, args []string) (types.TaskRequest, err
 	}
 
 	return orchestrator.NormalizeTaskRequest(req)
+}
+
+func runStepStart(cmd *cobra.Command, args []string) error {
+	req, err := buildTaskRequest(cmd, args)
+	if err != nil {
+		return err
+	}
+	if req.Sandbox == types.SandboxDangerFullAccess {
+		return fmt.Errorf("danger-full-access is not supported by coop step v1")
+	}
+	runtime, err := coopstep.New(currentMaxCycles())
+	if err != nil {
+		return fmt.Errorf("initialize stepper: %w", err)
+	}
+	result, err := runtime.Start(context.Background(), req)
+	if err != nil {
+		if result.SchemaVersion != 0 {
+			return printJSON(result)
+		}
+		return err
+	}
+	return printJSON(result)
+}
+
+func runStepResume(cmd *cobra.Command, args []string) error {
+	decision := types.ApprovalDecision{
+		Decision: stepDecision,
+		Note:     stepNote,
+		ReturnTo: stepReturnTo,
+	}
+	runtime, err := coopstep.New(currentMaxCycles())
+	if err != nil {
+		return fmt.Errorf("initialize stepper: %w", err)
+	}
+	result, err := runtime.Resume(context.Background(), args[0], decision)
+	if err != nil {
+		if result.SchemaVersion != 0 {
+			return printJSON(result)
+		}
+		return err
+	}
+	return printJSON(result)
+}
+
+func runStepStatus(cmd *cobra.Command, args []string) error {
+	runtime, err := coopstep.New(currentMaxCycles())
+	if err != nil {
+		return fmt.Errorf("initialize stepper: %w", err)
+	}
+	result, err := runtime.Status(args[0])
+	if err != nil {
+		return err
+	}
+	return printJSON(result)
+}
+
+func printJSON(value any) error {
+	encoded, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(encoded))
+	return nil
 }
 
 func currentMaxCycles() int {

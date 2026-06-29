@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ type Store struct {
 	baseDir      string
 	generatedDir string
 }
+
+var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // NewStore creates a new store with the given base and generated directories.
 func NewStore(baseDir string, generatedDir string) (*Store, error) {
@@ -48,6 +51,16 @@ func (s *Store) handoffFile(taskID string) string {
 // workflowStateFile returns the path to a task's workflow state snapshot.
 func (s *Store) workflowStateFile(taskID string) string {
 	return filepath.Join(s.baseDir, "handoffs", taskID+".state.json")
+}
+
+// WorkflowStatePath returns the saved workflow state path for a task.
+func (s *Store) WorkflowStatePath(taskID string) string {
+	return s.workflowStateFile(taskID)
+}
+
+// stepperSnapshotFile returns the path to the durable stepper snapshot.
+func (s *Store) stepperSnapshotFile(taskID string) string {
+	return filepath.Join(s.baseDir, "handoffs", taskID+".stepper.json")
 }
 
 // SaveTask saves or updates a task.
@@ -150,7 +163,7 @@ func (s *Store) LoadHandoffs(taskID string) ([]types.Handoff, error) {
 // CreateTask creates a new task from the runnable task request.
 func (s *Store) CreateTask(req types.TaskRequest) (types.Task, error) {
 	task := types.Task{
-		ID:           generateID(),
+		ID:           taskIDFromRequest(req),
 		Description:  req.Description,
 		CreatedAt:    time.Now().UTC().Format(time.RFC3339),
 		Status:       types.TaskStatusPending,
@@ -182,6 +195,16 @@ func (s *Store) UpdateTaskStatus(taskID string, status string) error {
 // generateID creates a simple unique ID.
 func generateID() string {
 	return fmt.Sprintf("%d", time.Now().UnixNano())
+}
+
+func taskIDFromRequest(req types.TaskRequest) string {
+	if raw, ok := req.Inputs["run_id"].(string); ok {
+		value := strings.TrimSpace(raw)
+		if taskIDPattern.MatchString(value) {
+			return value
+		}
+	}
+	return generateID()
 }
 
 // TaskOutputDir returns the path to a task's generated output directory.
@@ -318,6 +341,35 @@ func (s *Store) LoadWorkflowState(taskID string) (*types.WorkflowState, error) {
 		return nil, fmt.Errorf("unmarshal workflow state: %w", err)
 	}
 	return &state, nil
+}
+
+// SaveStepperSnapshot persists an arbitrary stepper snapshot for cross-process resume.
+func (s *Store) SaveStepperSnapshot(taskID string, snapshot any) error {
+	data, err := json.MarshalIndent(snapshot, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal stepper snapshot: %w", err)
+	}
+	return os.WriteFile(s.stepperSnapshotFile(taskID), append(data, '\n'), 0644)
+}
+
+// LoadStepperSnapshot loads a previously saved stepper snapshot into target.
+func (s *Store) LoadStepperSnapshot(taskID string, target any) (bool, error) {
+	data, err := os.ReadFile(s.stepperSnapshotFile(taskID))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read stepper snapshot: %w", err)
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return false, fmt.Errorf("unmarshal stepper snapshot: %w", err)
+	}
+	return true, nil
+}
+
+// StepperSnapshotPath returns the durable stepper snapshot path.
+func (s *Store) StepperSnapshotPath(taskID string) string {
+	return s.stepperSnapshotFile(taskID)
 }
 
 // SaveTaskSummary saves a summary of the task to the output directory.
