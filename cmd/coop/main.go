@@ -46,85 +46,7 @@ func main() {
 	}
 	logging.Setup(logLevel)
 
-	// Root command
-	rootCmd := &cobra.Command{
-		Use:   "coop",
-		Short: "Cooperations - local-first AI workflow orchestration toolkit",
-		Long:  "Coordinates specialized CLI-backed agents for local software workflow orchestration.",
-	}
-
-	// Run command
-	runCmd := &cobra.Command{
-		Use:   "run [task]",
-		Short: "Execute a task through the mob programming workflow",
-		Args:  cobra.MaximumNArgs(1),
-		RunE:  runTask,
-	}
-	runCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show detailed output")
-	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Show routing decision without executing")
-	runCmd.Flags().IntVar(&maxCycles, "max-cycles", 0, "Override max review cycles")
-	runCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
-	runCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
-	runCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
-	runCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Write generated code to file")
-	runCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
-	runCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
-	runCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
-
-	// Status command
-	statusCmd := &cobra.Command{
-		Use:   "status [task_id]",
-		Short: "Show task status",
-		Args:  cobra.MaximumNArgs(1),
-		RunE:  showStatus,
-	}
-
-	// History command
-	historyCmd := &cobra.Command{
-		Use:   "history",
-		Short: "List past tasks",
-		RunE:  showHistory,
-	}
-	var historyLimit int
-	historyCmd.Flags().IntVar(&historyLimit, "limit", 10, "Number of tasks to show")
-
-	// GUI command
-	guiCmd := &cobra.Command{
-		Use:   "gui [task]",
-		Short: "Launch the graphical interface for a task",
-		Long:  "Opens the exploratory Gio-based GUI for interactive workflow playback and review.",
-		Args:  cobra.MaximumNArgs(1),
-		RunE:  runGUI,
-	}
-	var guiDemoMode bool
-	guiCmd.Flags().BoolVar(&guiDemoMode, "demo", false, "Run in demo mode with stub progress")
-	guiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
-	guiCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
-	guiCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
-	guiCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
-	guiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
-	guiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
-
-	// TUI command
-	tuiCmd := &cobra.Command{
-		Use:   "tui [task]",
-		Short: "Launch the terminal user interface",
-		Long:  "Opens the Bubble Tea-based TUI for interactive workflow execution.",
-		Args:  cobra.MaximumNArgs(1),
-		RunE:  runTUI,
-	}
-	var tuiDemoMode bool
-	tuiCmd.Flags().BoolVar(&tuiDemoMode, "demo", false, "Run in demo mode with simulated workflow")
-	tuiCmd.Flags().StringVar(&taskFile, "task-file", "", "Load task input from a JSON or YAML file")
-	tuiCmd.Flags().StringVar(&workflowType, "workflow", "", "Select flow preset or flow YAML path")
-	tuiCmd.Flags().StringVar(&profileName, "profile", "", "Select execution profile or profile YAML path")
-	tuiCmd.Flags().StringVar(&policyName, "policy", "", "Select project policy or policy YAML path")
-	tuiCmd.Flags().StringVar(&sandboxMode, "sandbox", "", "Sandbox mode for the task: read-only, workspace-write, danger-full-access")
-	tuiCmd.Flags().StringArrayVar(&capabilities, "capability", nil, "Task capability reference (repeatable): plugin:<name>, plugin_skill:<plugin>:<skill>, skill:<name>")
-
-	rootCmd.AddCommand(runCmd, statusCmd, historyCmd, guiCmd, tuiCmd)
-
-	if err := rootCmd.Execute(); err != nil {
+	if err := newRootCmd().Execute(); err != nil {
 		os.Exit(1)
 	}
 }
@@ -135,6 +57,29 @@ func runTask(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if dryRun {
+		repoRoot, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("resolve repo root: %w", err)
+		}
+		preview, err := orchestrator.PreviewTaskSelection(repoRoot, req)
+		if err != nil {
+			return fmt.Errorf("dry-run preview: %w", err)
+		}
+
+		fmt.Fprintf(cmd.OutOrStdout(), "[DRY-RUN] Flow: %s\n", preview.Flow.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "Profile: %s\n", preview.Profile.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "Policy: %s\n", preview.Policy.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "Sandbox: %s\n", preview.EffectiveRequest.Sandbox)
+		fmt.Fprintf(cmd.OutOrStdout(), "Start state: %s (%s)\n", preview.StartState, preview.StartRole)
+		if len(preview.EffectiveRequest.Capabilities) > 0 {
+			fmt.Fprintf(cmd.OutOrStdout(), "Capabilities: %s\n", strings.Join(preview.EffectiveRequest.Capabilities, ", "))
+		} else {
+			fmt.Fprintln(cmd.OutOrStdout(), "Capabilities: none")
+		}
+		return nil
+	}
+
 	// Get max cycles from env or flag
 	config := orchestrator.WorkflowConfig{
 		MaxReviewCycles: currentMaxCycles(),
@@ -143,13 +88,6 @@ func runTask(cmd *cobra.Command, args []string) error {
 	orch, err := orchestrator.New(config)
 	if err != nil {
 		return fmt.Errorf("initialize orchestrator: %w", err)
-	}
-
-	// Dry run mode
-	if dryRun {
-		role, confidence := orch.DryRun(req.Description)
-		fmt.Printf("[DRY-RUN] Task would be routed to: %s (confidence: %.0f%%)\n", role, confidence*100)
-		return nil
 	}
 
 	// Setup context with cancellation

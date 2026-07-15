@@ -1,0 +1,14 @@
+description: Classify the incident and seed the approval gate with a return-to-step decision.
+flow: incident_triage
+profile: incident_conservative
+policy: default_local
+sandbox: read-only
+inputs:
+  incident_id: INC-1042
+  summary: Elevated error rate on the public API.
+  reporter: oncall@example.com
+approvals:
+  approval:
+    decision: return-to-step
+    note: Gather one more round of context before dispatching actions.
+    return_to: classify

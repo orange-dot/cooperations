@@ -1,7 +1,7 @@
 // Package types defines shared types for the cooperations orchestrator.
 package types
 
-// Role represents an agent role in the mob programming workflow.
+// Role represents an agent role in the configurable flow runtime.
 type Role string
 
 const (

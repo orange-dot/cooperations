@@ -1,0 +1,9 @@
+description: Assess the listed targets and summarize what the configured runtime can inspect.
+flow: recon_assessment
+profile: recon_conservative
+policy: default_local
+sandbox: read-only
+inputs:
+  targets:
+    - example.com
+    - api.example.com

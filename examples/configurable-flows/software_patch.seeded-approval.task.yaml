@@ -1,0 +1,9 @@
+description: Implement a health check endpoint and auto-seed the approval gate.
+flow: software_patch
+profile: default_workspace_write
+policy: default_local
+sandbox: workspace-write
+approvals:
+  approve:
+    decision: approve
+    note: Ready to ship after review.
